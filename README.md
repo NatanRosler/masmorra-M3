@@ -1,3 +1,5 @@
+> **Novo modo multiplayer beta:** veja [LEIA_MULTIPLAYER.md](LEIA_MULTIPLAYER.md) para instalação, controles, regras e detalhes técnicos. O modo solo continua disponível.
+
 # MASMORRA
 
 Roguelike em C++ inspirado no **Brogue**, feito para a disciplina de

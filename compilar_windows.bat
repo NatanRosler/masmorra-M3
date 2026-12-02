@@ -63,7 +63,7 @@ REM ---- 3. o jogo ------------------------------------------------------------
 call :listarFontes
 call :compilarIcone
 echo Compilando o jogo (versao grafica)...
-g++ -std=c++17 -O2 -Wall -Wextra -Isrc -I%RAYLIB% %LOGICA% %GRAFICO% %ICONE% %OBJ%\libraylib.a -lopengl32 -lgdi32 -lwinmm -mwindows -static -o masmorra.exe
+g++ -std=c++17 -O2 -Wall -Wextra -Isrc -I%RAYLIB% %LOGICA% %GRAFICO% %ICONE% %OBJ%\libraylib.a -lopengl32 -lgdi32 -lwinmm -lws2_32 -mwindows -static -o masmorra.exe
 if errorlevel 1 goto falhou
 call :compilarConsole
 if errorlevel 1 goto falhou
