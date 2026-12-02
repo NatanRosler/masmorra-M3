@@ -35,7 +35,7 @@ extraia. Não é preciso instalar nada.
 | Ficha (atributos e o que eles dão; distribuir pontos) | `C` |
 | Diário (missões e anotações) | `J` |
 | Bestiário (monstros já encontrados) | `E` |
-| Mapa inteiro e todos os detalhes | `Tab` segurado, ou um toque para deixar aberto (no console, alterna o mapa inteiro) |
+| Mapa inteiro e todos os detalhes | `Tab` segurado, ou um toque para deixar aberto |
 | Zoom do mapa | roda do mouse, `+` e `-` (versão gráfica; também em Opções) |
 | Empurrar caixa / conversar | ande na direção dela / da pessoa |
 | Descansar | `Z`: recupera vida (mais rápido a cada 5 níveis; qualquer tecla para) |
@@ -55,16 +55,17 @@ abrir o jogo pelo terminal: `masmorra.exe 1234` ou `./masmorra 1234`.
 
 ## Organização do código
 
-A **lógica** do jogo fica toda em `src/`. Por cima dela existem duas formas de
-desenhar a tela, e as duas usam exatamente a mesma lógica:
+A **lógica** do jogo fica toda em `src/`. Por cima dela, `src/grafico/` desenha
+a tela, toca os sons e lê o teclado e o mouse (raylib). Até a v1.31 havia
+também uma versão de terminal (`src/console/`), que saiu na v1.32.
 
 ```
 src/
 ├── aleatorio, batalha, gerador, itens, jogo,
 │   mapa, monstros, visao (.cpp/.h)   lógica do jogo
-├── tela.h, terminal.h                funções que cada versão de tela precisa ter
-├── grafico/                          versão gráfica 2D (raylib), a principal
-└── console/                          versão de terminal (texto colorido)
+├── tela.h, terminal.h, som.h         o que a lógica pede para a parte gráfica
+├── grafico/                          janela 2D (raylib): desenho, som, teclado
+tests/                                testes automáticos (sem_tela.cpp: tela de mentira)
 ```
 
 | Arquivo | O que faz |
@@ -111,7 +112,7 @@ src/
 | `src/grafico/icones_elementos.h` | Símbolo de cada um dos 10 elementos (v1.23) |
 | `src/grafico/chefes_sprites.h` | Desenhos dos 4 mini-chefes (o Golem tem 2) (v1.24) |
 | `src/grafico/fundos_batalha.h` | Fundo da batalha de cada sala de chefe (v1.24) |
-| `src/console/` | A mesma coisa para o terminal: `main.cpp`, `tela.cpp`, `terminal.cpp` |
+| `tests/sem_tela.cpp` | Para os testes automáticos: as funções de tela, teclado e som sem fazer nada (sem abrir janela) |
 
 Mais detalhes:
 - [docs/COMO_FUNCIONA.md](docs/COMO_FUNCIONA.md): como cada parte da lógica funciona (geração, visão, monstros, batalha, itens, equilíbrio).
@@ -129,17 +130,17 @@ preciso baixar nada.
   vez também é criado um atalho "Masmorra" na Área de Trabalho.
   - Depois disso, **para jogar basta abrir o `masmorra.exe` ou o atalho**. O
     `.bat` só precisa ser rodado de novo quando o código mudar.
-  - Se o seu g++ for o MinGW **antigo** (o que vem com alguns cursos), o `.bat`
-    compila só a versão de console e mostra como instalar o novo. Basta rodar
-    uma vez no terminal: `winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT`
+  - Se não houver g++, o `.bat` mostra onde baixar o jogo pronto e oferece
+    instalar o compilador ali mesmo (pelo `winget`). Se o seu g++ for o MinGW
+    **antigo** (o que vem com alguns cursos), ele não compila o jogo: rode uma
+    vez no terminal `winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT`
     e depois o `.bat` de novo, que encontra o compilador novo sozinho.
 - **Linux / Mac**: precisa de **CMake**. Rode `./compilar_linux_macos.sh`. No
   Linux, instale antes as bibliotecas da janela:
   `sudo apt install cmake libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev`
 
-São gerados dois programas: `masmorra` (gráfico) e `masmorra_console`
-(terminal). No Windows os dois são **estáticos**: o `.exe` roda em qualquer
-computador, sem DLLs extras.
+É gerado o programa `masmorra`. No Windows ele é **estático**: o `.exe` roda
+em qualquer computador, sem DLLs extras.
 
 O jogo sempre grava os arquivos dele (`save.dat`, `opcoes.txt`, `ranking.txt`,
 `bestiario.txt` e `conquistas.txt`) **na pasta onde está o executável**, mesmo quando é aberto
@@ -182,7 +183,7 @@ publicar → Run workflow**.
 
 | Requisito | Onde |
 |---|---|
-| Sem piscar, boa apresentação | quadro desenhado de uma vez (`tela_grafica.cpp`, `console/tela.cpp`) |
+| Sem piscar, boa apresentação | quadro desenhado de uma vez (`tela_grafica.cpp`) |
 | Menu: como jogar, itens, pontuação | `menu_principal.cpp`, textos em `pontuacao.cpp` |
 | Movimento em todas as direções, paredes | `jogo.cpp` (`moverJogador`), `mapa.cpp` (`podeMover`) |
 | Inimigos diferentes, aleatórios e que perseguem | `monstros.cpp` (estados, BFS, cheiro) |

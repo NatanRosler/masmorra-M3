@@ -1,11 +1,11 @@
 # -----------------------------------------------------------------------------
 # MASMORRA - compilação com CMake
 #
-#   masmorra          versão gráfica 2D (raylib)     -> a versão principal
-#   masmorra_console  versão de terminal (texto)     -> opcional
+#   masmorra          o jogo (2D com raylib)
 #
-# As duas usam OS MESMOS arquivos de lógica em src/. Só muda a parte que
-# desenha a tela e lê o teclado (src/grafico ou src/console).
+# A lógica fica em src/; a parte que desenha a tela, toca os sons e lê o
+# teclado e o mouse fica em src/grafico. (A versão de terminal, que ficava
+# em src/console, saiu na v1.32.)
 # -----------------------------------------------------------------------------
 cmake_minimum_required(VERSION 3.20)
 project(masmorra VERSION 1.0 LANGUAGES C CXX)
@@ -101,17 +101,4 @@ if(MASMORRA_GRAFICO)
         endif()
         target_link_libraries(masmorra PRIVATE winmm ws2_32)
     endif()
-endif()
-
-# ------------------------------- versão console ------------------------------
-add_executable(masmorra_console ${FONTES_DA_LOGICA}
-    src/console/main.cpp
-    src/console/tela.cpp
-    src/console/terminal.cpp
-    src/console/sem_som.cpp
-)
-configurar_executavel(masmorra_console)
-if(WIN32)
-    enable_language(RC)
-    target_sources(masmorra_console PRIVATE src/grafico/icone.rc)
 endif()

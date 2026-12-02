@@ -1,7 +1,7 @@
 // Testes do modo cooperativo (v1.28): regras do Mundo e a rede em loopback.
 // Para rodar no Linux, a partir da pasta do projeto:
-//   g++ -std=c++17 -O0 -Isrc -pthread tests/coop_test.cpp src/*.cpp src/console/tela.cpp \
-//       src/console/terminal.cpp src/console/sem_som.cpp src/grafico/coop_rede.cpp -o /tmp/coop_test
+//   g++ -std=c++17 -O0 -Isrc -pthread tests/coop_test.cpp tests/sem_tela.cpp src/*.cpp \
+//       src/grafico/coop_rede.cpp -o /tmp/coop_test
 //   /tmp/coop_test
 #include "grafico/coop_mundo.h"
 #include <cassert>

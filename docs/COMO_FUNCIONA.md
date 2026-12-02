@@ -1494,3 +1494,19 @@ oferece instalar o compilador ali mesmo e continua a compilação.
   PRONTO com 2 jogadores ou mais; aí `Mundo::comecar()` começa a partida para
   todos, com os heróis invencíveis por 3 s. Quem cair no meio da partida ainda
   pode voltar (a lista mostra "em andamento").
+
+## Sem a versão de console (v1.32)
+
+A versão de terminal (`src/console/`, o programa `masmorra_console`) saiu do
+jogo: o documento do trabalho não pede console, ninguém jogava por ele e cada
+tela precisava existir duas vezes. Fica só a versão gráfica (`src/grafico/`).
+As menções ao console nas seções antigas deste arquivo contam como era até a
+v1.31.
+
+- O `CMakeLists.txt` e o `compilar_windows.bat` geram só o `masmorra`; o
+  `.bat` apaga um `masmorra_console.exe` antigo que tenha ficado na pasta.
+- Os testes automáticos usam `tests/sem_tela.cpp`: as funções de `tela.h`,
+  `terminal.h` e `som.h` sem fazer nada, para rodar sem abrir janela.
+
+Este é o primeiro passo para o multiplayer em cima do solo: depois vêm o
+combate de ação no solo (no lugar da batalha por turnos) e os heróis extras.

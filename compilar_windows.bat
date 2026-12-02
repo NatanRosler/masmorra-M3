@@ -5,17 +5,15 @@ REM
 REM  1a vez: compila tambem a raylib (pasta externo\raylib-5.5). Demora ~1 min.
 REM  Depois: so recompila o jogo, que e rapido.
 REM
-REM  Gera, nesta mesma pasta:
-REM         masmorra.exe          (versao grafica, com o icone do bau mimico)
-REM         masmorra_console.exe  (versao de terminal)
-REM  e, na primeira vez, um atalho "Masmorra" na Area de Trabalho.
+REM  Gera, nesta mesma pasta, o masmorra.exe (com o icone do bau mimico) e, na
+REM  primeira vez, um atalho "Masmorra" na Area de Trabalho.
 REM
 REM  Depois de compilado, para jogar basta abrir o masmorra.exe (ou o atalho).
 REM  So precisa rodar este arquivo de novo quando o codigo mudar.
 REM
-REM  A versao grafica precisa do MinGW-w64 (o MinGW "antigo" nao tem os
-REM  arquivos do Windows que a raylib usa). Se so houver o antigo, este
-REM  arquivo compila a versao de console e explica como instalar o novo.
+REM  Precisa do MinGW-w64 (o MinGW "antigo" nao tem os arquivos do Windows que
+REM  a raylib usa). Se so houver o antigo, este arquivo explica como instalar
+REM  o novo. (v1.32: a versao de console, de terminal, saiu do jogo.)
 REM ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
@@ -28,6 +26,7 @@ REM Versoes antigas geravam o jogo dentro de build\. Agora ele fica aqui,
 REM ao lado do save e do ranking: apaga os antigos para nao confundir.
 if exist "build\masmorra.exe" del "build\masmorra.exe"
 if exist "build\masmorra_console.exe" del "build\masmorra_console.exe"
+if exist "masmorra_console.exe" del "masmorra_console.exe"
 
 REM ---- 1. procurar um MinGW-w64 instalado ----------------------------------
 set "JA_INSTALOU="
@@ -64,10 +63,8 @@ REM ---- 3. o jogo ------------------------------------------------------------
 :jogo
 call :listarFontes
 call :compilarIcone
-echo Compilando o jogo (versao grafica)...
+echo Compilando o jogo...
 g++ -std=c++17 -O2 -Wall -Wextra -Isrc -I%RAYLIB% %LOGICA% %GRAFICO% %ICONE% %OBJ%\libraylib.a -lopengl32 -lgdi32 -lwinmm -lws2_32 -mwindows -static -o masmorra.exe
-if errorlevel 1 goto falhou
-call :compilarConsole
 if errorlevel 1 goto falhou
 call :criarAtalho
 
@@ -76,19 +73,12 @@ echo Compilacao OK: masmorra.exe
 start "" "%PASTA%masmorra.exe"
 exit /b 0
 
-REM ---- MinGW antigo: so a versao de console ---------------------------------
+REM ---- MinGW antigo: nao compila o jogo -------------------------------------
 :compiladorAntigo
-call :listarFontes
 echo.
-echo AVISO: o seu g++ e o MinGW antigo (!ALVO!).
-echo Ele nao consegue compilar a versao grafica, so a de console.
+echo AVISO: o seu g++ e o MinGW antigo (!ALVO!), que nao compila o jogo.
 echo.
-call :compilarIcone
-call :compilarConsole
-if errorlevel 1 goto falhou
-echo Versao de console pronta: masmorra_console.exe
-echo.
-echo Para compilar a versao grafica, instale o MinGW-w64 (so uma vez).
+echo Instale o MinGW-w64 (so uma vez).
 echo Abra o terminal e rode:
 echo.
 echo     winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT
@@ -141,14 +131,7 @@ set "LOGICA="
 for %%f in (src\*.cpp) do set "LOGICA=!LOGICA! %%f"
 set "GRAFICO="
 for %%f in (src\grafico\*.cpp) do set "GRAFICO=!GRAFICO! %%f"
-set "CONSOLE="
-for %%f in (src\console\*.cpp) do set "CONSOLE=!CONSOLE! %%f"
 exit /b 0
-
-:compilarConsole
-echo Compilando o jogo (versao console)...
-g++ -std=c++17 -O2 -Wall -Wextra -Isrc %LOGICA% %CONSOLE% %ICONE% -static -o masmorra_console.exe
-exit /b %errorlevel%
 
 REM Icone do .exe (src\grafico\icone.rc + masmorra.ico). Se o windres nao
 REM existir, o jogo sai sem icone, mas funciona igual.

@@ -86,6 +86,6 @@ Foram compiladas e executadas as regras de cooperação junto da lógica origina
 Para reproduzir os testes em Linux, a partir da pasta do projeto:
 
 ```sh
-g++ -std=c++17 -O0 -Isrc -pthread tests/coop_test.cpp src/*.cpp src/console/tela.cpp src/console/terminal.cpp src/console/sem_som.cpp src/grafico/coop_rede.cpp -o /tmp/coop_test
+g++ -std=c++17 -O0 -Isrc -pthread tests/coop_test.cpp tests/sem_tela.cpp src/*.cpp src/grafico/coop_rede.cpp -o /tmp/coop_test
 /tmp/coop_test
 ```
