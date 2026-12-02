@@ -84,6 +84,7 @@ src/
 | `src/opcoes.h/.cpp` | Opções (volumes de música, efeitos e ambiente, tela cheia, zoom, animações, velocidade do texto, batalha automática, dicas) gravadas em `opcoes.txt` |
 | `src/bestiario.h/.cpp` | Bestiário: monstros já vistos e vencidos, gravado em `bestiario.txt` (v1.18) |
 | `src/salas.h/.cpp` | Salas especiais: fonte, altar de sangue, baú dourado (mímico), arena e o viajante perdido |
+| `src/acao.h/.cpp` | Combate de ação (multiplayer, v1.29): formato, alcance, recarga e dano de cada golpe no mapa |
 | `src/diario.h/.cpp` | Diário (tecla J): missões do andar, missão principal e anotações do que as pessoas contaram (v1.26) |
 | `src/conquistas.h/.cpp` | As 19 conquistas, gravadas em `conquistas.txt`, e quando cada uma é ganha (v1.26) |
 | `src/versao.h` | A versão do jogo, que aparece na tela de início e no título da janela (atualize a cada versão nova) |

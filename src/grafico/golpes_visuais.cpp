@@ -2,6 +2,7 @@
 #include "golpes_visuais.h"
 #include "visual.h"
 #include "batalha.h"
+#include "acao.h"
 #include "monstros.h"
 #include <algorithm>
 #include <cmath>
@@ -246,37 +247,12 @@ void dreno(Vector2 A, Vector2 B, float t) {
 }
 }  // namespace
 
-int formaDoGolpe(int g) {
-    switch (g) {
-        case G_ARRANHAO: case G_LAMINA_VENENOSA: case G_GARRA_DAS_TREVAS: case G_GOLPE_SOMBRIO: case G_TOQUE_SOMBRIO:
-            return F_CORTE;
-        case G_MORDIDA: case G_SUGAR_SANGUE:
-            return F_MORDIDA;
-        case G_TOCHA: case G_BRASA: case G_INFERNO: case G_PEDRADA: case G_PEDREGULHO: case G_AVALANCHE:
-        case G_RAJADA_DE_GELO: case G_SOPRO_FRIO: case G_ZERO_ABSOLUTO: case G_FOLHA_NAVALHA: case G_ESPINHOS:
-        case G_SEMENTE_SANGUESSUGA: case G_FERRAO_VENENOSO: case G_ACIDO: case G_ACIDO_CORROSIVO: case G_PESTE:
-        case G_BOLHA:
-            return F_PROJETIL;
-        case G_LABAREDA: case G_MURALHA_DE_FOGO: case G_NEVASCA: case G_ONDA: case G_MAREMOTO:
-        case G_TEMPESTADE_DE_FOLHAS:
-            return F_COLUNA;
-        case G_JATO_DAGUA: case G_RAIO_DE_LUZ: case G_CLARAO: case G_JULGAMENTO: case G_LAMPEJO:
-        case G_PULSO_DAS_TREVAS: case G_ECLIPSE:
-            return F_FEIXE;
-        case G_CHICOTE_DE_VINHA: case G_CHICOTE_DAGUA: case G_LINGUA_GRUDENTA: case G_TEIA:
-            return F_CHICOTE;
-        case G_PO_DO_SONO: case G_ESPOROS: case G_NUVEM_TOXICA:
-            return F_NUVEM;
-        case G_CHOQUE: case G_FAISCA: case G_TROVAO: case G_TEMPESTADE: case G_PASSO_DO_RAIO:
-            return F_RELAMPAGO;
-        case G_ROSNADO: case G_RUGIDO: case G_PAVOR:
-            return F_GRITO;
-        case G_HIPNOSE:
-            return F_ESPIRAL;
-        default:
-            return F_IMPACTO;   // Golpe, Golpe Forte, Investida, Esmagar, Terremoto, Fúria...
-    }
-}
+// v1.29: o agrupamento dos golpes mudou para acao.cpp (o combate de ação do
+// cooperativo usa o mesmo); as duas listas de formas estão na mesma ordem.
+static_assert((int)Acao::F_IMPACTO == F_IMPACTO && (int)Acao::F_PROJETIL == F_PROJETIL &&
+              (int)Acao::F_RELAMPAGO == F_RELAMPAGO && (int)Acao::F_ESPIRAL == F_ESPIRAL,
+              "as formas de acao.h e golpes_visuais.h precisam estar na mesma ordem");
+int formaDoGolpe(int g) { return (int)Acao::formaDoGolpe(g); }
 
 float momentoDoAcerto(int forma) {
     switch (forma) {

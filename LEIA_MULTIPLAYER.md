@@ -16,14 +16,17 @@ A conexão foi projetada para rede local confiável. Redes distintas podem reque
 
 | Tecla | Função |
 | --- | --- |
-| WASD / setas | Movimento contínuo, inclusive diagonais |
-| Espaço ou Ctrl esquerdo | Atacar o monstro mais próximo ao alcance e na linha de visão |
+| WASD / setas | Movimento contínuo, inclusive diagonais; o herói olha para onde anda |
+| 1 a 4 | Usar cada golpe, na direção para onde o herói olha (v1.29) |
+| Espaço | Rolar: ~2,6 casas, invencível durante a rolada (v1.29) |
 | Q | Usar uma poção individual |
 | E por 2 segundos | Reanimar um aliado caído que esteja próximo |
 | R | Descer: todos os jogadores vivos devem segurar R perto da escada; derrotar os chefes do andar primeiro |
 | Esc | Sair da sala |
 
-Cada jogador tem cor, vida, nível, poções e ouro próprios. Os jogadores recebem XP compartilhado por monstros derrotados. Poções e ouro são coletados por proximidade; apenas um jogador recebe cada item. O ouro é um contador, sem loja nesta versão. A campanha cooperativa usa o gerador, as espécies, os chefes e os sprites do jogo original, mas usa uma tela própria e combate simultâneo, não por turnos. Portas trancadas e caixas foram simplificadas, e os itens originais são convertidos em poções ou ouro. As missões, NPCs, sistema completo de equipamento, ranking, conquistas e saves do solo não fazem parte do cooperativo beta. O solo e seu save continuam separados. A vitória é derrotar o chefe final; a derrota ocorre se todos estiverem caídos ao mesmo tempo.
+**v1.29 (combate de ação):** no menu da sala, cada jogador escolhe o elemento do herói (setas ou os botões < >). Ele começa com Golpe, Escudo e o golpe inicial do elemento e, subindo de nível, aprende os golpes do elemento como no solo. Cada tipo de golpe tem formato e alcance próprios (corte em leque, projétil que voa, coluna que surge à frente, feixe que atravessa, chicote, nuvem em cone, relâmpago no monstro mais perto, grito em volta). O PP virou tempo de recarga e o dano usa a eficácia dos elementos. Os monstros usam os golpes da espécie e marcam a área em vermelho antes de atacar: dá para rolar para fora. As regras dos golpes ficam em `src/acao.h/.cpp`.
+
+Cada jogador tem cor, vida, nível, poções e ouro próprios. Os jogadores recebem XP compartilhado por monstros derrotados. Poções e ouro são coletados por proximidade; apenas um jogador recebe cada item. O ouro é um contador, sem loja nesta versão. A campanha cooperativa usa o gerador, as espécies, os chefes e os sprites do jogo original, mas usa uma tela própria e combate de ação em tempo real, não por turnos. Portas trancadas e caixas foram simplificadas, e os itens originais são convertidos em poções ou ouro. As missões, NPCs, sistema completo de equipamento, ranking, conquistas e saves do solo não fazem parte do cooperativo beta. O solo e seu save continuam separados. A vitória é derrotar o chefe final; a derrota ocorre se todos estiverem caídos ao mesmo tempo.
 
 ## Dificuldade proporcional
 

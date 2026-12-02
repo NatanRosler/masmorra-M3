@@ -1,12 +1,16 @@
 // =============================================================================
-// MODO COOPERATIVO PELA REDE (v1.28): telas, host e cliente
+// MODO COOPERATIVO PELA REDE (v1.28, combate de ação na v1.29): telas, host e
+// cliente
 // =============================================================================
-// mostrarMultiplayer() abre o menu da sala. Dali:
+// mostrarMultiplayer() abre o menu da sala (com a escolha do elemento). Dali:
 //   host()    -> cria o Mundo, aceita até 3 jogadores, roda a simulação e
 //                manda o mundo para todos ~20x por segundo;
 //   cliente() -> conecta no IP, manda as teclas ~30x por segundo e desenha o
 //                mundo que recebe (suavizando o movimento entre as mensagens).
-// As regras ficam em coop_mundo.h; os sockets, em coop_rede.h/.cpp.
+// As regras ficam em coop_mundo.h e acao.h; os sockets, em coop_rede.h/.cpp.
+//
+// Controles: WASD/setas andam (e viram o herói), 1 a 4 usam os golpes na
+// direção do herói, Espaço rola, Q bebe poção, E revive, R desce a escada.
 // =============================================================================
 #include "coop_mundo.h"
 #include "visual.h"
@@ -15,11 +19,13 @@
 #include "monstros_sprites.h"
 #include "chefes_sprites.h"
 #include "salas_sprites.h"
+#include "icones_elementos.h"
 #include "dificuldade.h"
 #include "aleatorio.h"
 #include "efeitos.h"
 #include <array>
 #include <string>
+#include <vector>
 using namespace Ui;
 namespace {
 using namespace Coop;
@@ -27,51 +33,37 @@ using namespace CoopRede;
 // Cor de cada jogador (P1 azul, P2 laranja, P3 verde, P4 lilás).
 const Color cores[4] = {
     {91, 198, 255, 255}, {255, 159, 92, 255}, {121, 231, 136, 255}, {212, 151, 255, 255}};
+// O elemento escolhido no menu da sala (vale até fechar o jogo).
+int elementoEscolhido = FOGO;
+
+Color corDoElemento(int e) {
+    CorRGB c = CORES_DOS_ELEMENTOS[std::clamp(e, 0, NUM_ELEMENTOS - 1)];
+    return {(unsigned char)c.r, (unsigned char)c.g, (unsigned char)c.b, 255};
+}
 // O desenho 16x16 de cada espécie, pelo símbolo dela.
 const Sprite& spriteMonstro(int i) {
     switch (TIPOS_DE_MONSTRO[i].simbolo) {
-        case 'r':
-            return RATO;
-        case 'k':
-            return KOBOLD;
-        case 'j':
-            return CHACAL;
-        case 'm':
-            return MACACO;
-        case 't':
-            return SAPO;
-        case 'v':
-            return MORCEGO;
-        case 'O':
-            return OGRO;
-        case 'N':
-            return NAGA;
-        case 'S':
-            return SENHOR;
-        case 'M':
-            return MIMICO;
-        case 'G':
-            return GNOMO;
-        case 'W':
-            return SOMBRA;
-        case 'a':
-            return ARANHA;
-        case 'f':
-            return FUNGO;
-        case 'e':
-            return ESQUELETO;
-        case 's':
-            return SALAMANDRA;
-        case 'R':
-            return REI_GOBLIN;
-        case 'A':
-            return RAINHA_ARANHA;
-        case 'n':
-            return NECROMANTE;
-        case 'L':
-            return GOLEM_PEDRA;
-        default:
-            return GOBLIN;
+        case 'r': return RATO;
+        case 'k': return KOBOLD;
+        case 'j': return CHACAL;
+        case 'm': return MACACO;
+        case 't': return SAPO;
+        case 'v': return MORCEGO;
+        case 'O': return OGRO;
+        case 'N': return NAGA;
+        case 'S': return SENHOR;
+        case 'M': return MIMICO;
+        case 'G': return GNOMO;
+        case 'W': return SOMBRA;
+        case 'a': return ARANHA;
+        case 'f': return FUNGO;
+        case 'e': return ESQUELETO;
+        case 's': return SALAMANDRA;
+        case 'R': return REI_GOBLIN;
+        case 'A': return RAINHA_ARANHA;
+        case 'n': return NECROMANTE;
+        case 'L': return GOLEM_PEDRA;
+        default: return GOBLIN;
     }
 }
 // Botão simples do menu da sala: devolve true no clique.
@@ -84,24 +76,44 @@ bool botao(Rectangle r, const std::string& s) {
 // Lê as teclas seguradas deste computador (nada, se a janela não está em foco:
 // assim dá para testar com duas janelas abertas no mesmo PC).
 Entrada entrada() {
-    if (!IsWindowFocused()) return {};
+    Entrada e;
+    e.elemento = elementoEscolhido;
+    if (!IsWindowFocused()) return e;
     auto down = [](int k) {
         return IsKeyDown(k);
     };
-    return {(int)(down(KEY_D) || down(KEY_RIGHT)) - (int)(down(KEY_A) || down(KEY_LEFT)),
-            (int)(down(KEY_S) || down(KEY_DOWN)) - (int)(down(KEY_W) || down(KEY_UP)),
-            (down(KEY_SPACE) || down(KEY_LEFT_CONTROL) ? 1 : 0) | (down(KEY_Q) ? 2 : 0) |
-                (down(KEY_E) ? 4 : 0) | (down(KEY_R) ? 8 : 0)};
+    e.dx = (int)(down(KEY_D) || down(KEY_RIGHT)) - (int)(down(KEY_A) || down(KEY_LEFT));
+    e.dy = (int)(down(KEY_S) || down(KEY_DOWN)) - (int)(down(KEY_W) || down(KEY_UP));
+    const int teclas[4] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR};
+    const int numpad[4] = {KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4};
+    for (int s = 0; s < 4; s++)
+        if (down(teclas[s]) || down(numpad[s])) e.flags |= B_GOLPE1 << s;
+    if (down(KEY_SPACE)) e.flags |= B_ROLAR;
+    if (down(KEY_Q)) e.flags |= B_POCAO;
+    if (down(KEY_E)) e.flags |= B_REVIVER;
+    if (down(KEY_R)) e.flags |= B_ESCADA;
+    return e;
 }
+
+// ---- O que está na tela ------------------------------------------------------
+// Um evento sendo desenhado (golpe, número de dano...) e quando começou.
+struct Efeito {
+    Evento ev;
+    double inicio;
+};
 // O que o jogador VÊ: posições suavizadas (o desenho persegue a posição real,
-// em vez de pular a cada mensagem da rede) e as casas já descobertas.
+// em vez de pular a cada mensagem da rede), as casas já descobertas, os
+// projéteis (que andam sozinhos entre as mensagens) e os efeitos na tela.
 struct Visual {
     std::array<Vector2, 4> p{};
     std::array<Vector2, MAX_MONSTROS> m{};
     std::array<bool, 4> pa{};
     std::array<bool, MAX_MONSTROS> ma{};
-    int andar = 0;
+    std::array<Vector2, MAX_PROJETEIS> t{};
+    std::array<bool, MAX_PROJETEIS> ta{};
+    int andar = 0, ultimoVisto = 0;
     bool visto[MAPA_ALTURA][MAPA_LARGURA]{};
+    std::vector<Efeito> efeitos;
     void atualizar(const Mundo& w, int id, bool host, float dt) {
         bool novo = andar != w.andar;
         if (novo) {
@@ -109,6 +121,7 @@ struct Visual {
             for (auto& l : visto)
                 for (auto& x : l)
                     x = false;
+            efeitos.clear();
         }
         float k = 1 - std::exp(-dt * 15);
         for (int i = 0; i < 4; i++) {
@@ -131,55 +144,210 @@ struct Visual {
             }
             ma[i] = a.vivo;
         }
+        // Projéteis: andam na velocidade deles e só corrigem se desviarem muito.
+        for (int i = 0; i < MAX_PROJETEIS; i++) {
+            auto& a = w.tiros[i];
+            if (!a.ativo) {
+                ta[i] = false;
+                continue;
+            }
+            float vel = Acao::alcanceDoGolpe(a.golpe).velocidade;
+            if (!ta[i] || host || dist(t[i].x, t[i].y, a.x, a.y) > 1.2f)
+                t[i] = {a.x, a.y};
+            else {
+                t[i].x += a.dx * vel * dt;
+                t[i].y += a.dy * vel * dt;
+                t[i].x += (a.x - t[i].x) * k * .3f;
+                t[i].y += (a.y - t[i].y) * k * .3f;
+            }
+            ta[i] = true;
+        }
+        // Eventos novos (id maior que o último visto) viram efeitos na tela.
+        double agora = GetTime();
+        if (w.ultimoEvento < ultimoVisto) ultimoVisto = 0;   // o host recomeçou
+        for (int id2 = std::max(ultimoVisto + 1, w.ultimoEvento - MAX_EVENTOS + 1);
+             id2 <= w.ultimoEvento; id2++) {
+            const Evento& ev = w.eventos[id2 % MAX_EVENTOS];
+            if (ev.id == id2) efeitos.push_back({ev, agora});
+        }
+        ultimoVisto = std::max(ultimoVisto, w.ultimoEvento);
+        efeitos.erase(std::remove_if(efeitos.begin(), efeitos.end(),
+                                     [&](const Efeito& f) { return agora - f.inicio > 1.2; }),
+                      efeitos.end());
     }
 };
+
+// ---- Desenho das áreas dos golpes ---------------------------------------------
+// Converte uma posição do mundo (em casas) para a tela.
+struct Camera {
+    float ox, oy, tile;
+    Vector2 tela(float x, float y) const { return {ox + (x + .5f) * tile, oy + (y + .5f) * tile}; }
+};
+float angulo(float dx, float dy) {
+    return std::atan2(dy, dx) * 180.0f / PI;
+}
+// Desenha a área de um golpe (cor e alfa escolhidos por quem chama). A área
+// de círculo fica em (cx, cy); as outras saem de (x, y) na direção (dx, dy).
+void desenharArea(const Camera& c, int golpe, float x, float y, float dx, float dy, float cx,
+                  float cy, float alcanceLinha, Color cor, float preenchido) {
+    Acao::Alcance a = Acao::alcanceDoGolpe(golpe);
+    Vector2 o = c.tela(x, y);
+    float ang = angulo(dx, dy);
+    switch (a.area) {
+        case Acao::A_LEQUE: {
+            float r = a.alcance * c.tile;
+            DrawCircleSector(o, r, ang - a.abertura, ang + a.abertura, 24, Fade(cor, .18f));
+            DrawCircleSector(o, r * preenchido, ang - a.abertura, ang + a.abertura, 24,
+                             Fade(cor, .35f));
+            DrawCircleSectorLines(o, r, ang - a.abertura, ang + a.abertura, 24, Fade(cor, .8f));
+            break;
+        }
+        case Acao::A_CIRCULO: {
+            Vector2 cc = c.tela(cx, cy);
+            float r = std::max(a.raio, .5f) * c.tile;
+            DrawCircleV(cc, r, Fade(cor, .18f));
+            DrawCircleV(cc, r * preenchido, Fade(cor, .35f));
+            DrawCircleLinesV(cc, r, Fade(cor, .8f));
+            break;
+        }
+        case Acao::A_LINHA:
+        case Acao::A_PROJETIL: {
+            float len = (alcanceLinha > 0 ? alcanceLinha : a.alcance) * c.tile;
+            float larg = std::max(a.raio * 2 * c.tile, 8.0f);
+            Vector2 fim = {o.x + dx * len, o.y + dy * len};
+            Vector2 meio = {o.x + dx * len * preenchido, o.y + dy * len * preenchido};
+            DrawLineEx(o, fim, larg, Fade(cor, .18f));
+            DrawLineEx(o, meio, larg, Fade(cor, .35f));
+            break;
+        }
+    }
+}
+// Desenha um golpe usado (o efeito dura ~0,35 s): a área na cor do elemento.
+void desenharGolpe(const Camera& c, const Efeito& f, double agora) {
+    const Evento& ev = f.ev;
+    float t = (float)(agora - f.inicio);
+    if (t > .35f) return;
+    float alfa = 1 - t / .35f;
+    Color cor = corDoElemento(GOLPES[ev.golpe].elemento);
+    Acao::Alcance a = Acao::alcanceDoGolpe(ev.golpe);
+    if (a.area == Acao::A_PROJETIL) {   // o projétil voa sozinho: aqui só o "disparo"
+        Vector2 o = c.tela(ev.x + ev.dx * .4f, ev.y + ev.dy * .4f);
+        DrawCircleV(o, 12 * alfa + 4, Fade(cor, .6f * alfa));
+        return;
+    }
+    if (a.area == Acao::A_CIRCULO && a.raio <= 0) {   // em si mesmo (escudo, cura...)
+        Vector2 o = c.tela(ev.x, ev.y);
+        DrawRing(o, 14 + t * 90, 18 + t * 90, 0, 360, 32, Fade(cor, alfa));
+        return;
+    }
+    float alcanceLinha = std::hypot(ev.tx - ev.x, ev.ty - ev.y);
+    Color forte = Fade(cor, alfa);
+    forte.a = (unsigned char)(255 * alfa);
+    desenharArea(c, ev.golpe, ev.x, ev.y, ev.dx, ev.dy, ev.tx, ev.ty, alcanceLinha, forte,
+                 std::min(1.0f, t / .12f));
+}
+// Números que sobem: dano, cura, "errou", "SUPER EFICAZ!", nível novo.
+void desenharNumero(const Camera& c, const Efeito& f, double agora) {
+    const Evento& ev = f.ev;
+    float t = (float)(agora - f.inicio);
+    if (t > 1.0f) return;
+    float alfa = t < .7f ? 1 : 1 - (t - .7f) / .3f;
+    Vector2 o = c.tela(ev.x, ev.y);
+    o.y -= 34 + t * 40;
+    bool emHeroi = ev.quem >= 20;
+    if (ev.tipo == EV_DANO) {
+        Color cor = emHeroi ? Color{255, 90, 90, 255} : Color{255, 255, 255, 255};
+        std::string aviso;
+        if (ev.efic == 0) {
+            aviso = "não afeta";
+            cor = {160, 165, 180, 255};
+        } else if (ev.efic >= 4) {
+            aviso = "SUPER EFICAZ!";
+            if (!emHeroi) cor = {110, 235, 130, 255};
+        } else if (ev.efic == 1) {
+            aviso = "pouco eficaz";
+            if (!emHeroi) cor = {255, 170, 90, 255};
+        }
+        if (ev.efic > 0) textoCentro(std::to_string(ev.valor), o.x, o.y, ev.efic >= 4 ? 30 : 24,
+                                     Fade(cor, alfa));
+        if (!aviso.empty()) textoCentro(aviso, o.x, o.y - 20, 15, Fade(cor, alfa));
+    } else if (ev.tipo == EV_ERROU) {
+        textoCentro("errou", o.x, o.y, 18, Fade({170, 175, 190, 255}, alfa));
+    } else if (ev.tipo == EV_CURA) {
+        textoCentro("+" + std::to_string(ev.valor), o.x, o.y, 24, Fade({110, 235, 130, 255}, alfa));
+    } else if (ev.tipo == EV_NIVEL) {
+        textoCentro("NÍVEL " + std::to_string(ev.valor) + "!", o.x, o.y - 10, 22, Fade(OURO, alfa));
+    }
+}
+
+// ---- Barra de golpes ------------------------------------------------------------
+// Os 4 golpes do jogador (teclas 1 a 4) e o rolamento, com a recarga enchendo.
+void barraDeGolpes(const Heroi& h, float y) {
+    const float w = 228, alt = 56, gap = 10, wr = 150;
+    float x = 720 - (4 * w + wr + 4 * gap) / 2;
+    for (int s = 0; s < 4; s++) {
+        Rectangle r{x + s * (w + gap), y, w, alt};
+        painel(r, {22, 30, 48, 235}, s < h.numGolpes ? Color{65, 88, 113, 255} : Color{40, 50, 68, 255});
+        textoCentro(std::to_string(s + 1), r.x + 14, r.y + 5, 16, APAGADO);
+        if (s >= h.numGolpes || h.golpes[s] < 0) continue;
+        const Golpe& g = GOLPES[h.golpes[s]];
+        iconeDoElemento(g.elemento, r.x + 26, r.y + 10, 2.6f);
+        textoQueCabe(g.nome, r.x + 54, r.y + 7, 18, w - 62, TEXTO);
+        std::string info = g.poder > 0 ? "poder " + std::to_string(g.poder) : "efeito";
+        texto(info, r.x + 54, r.y + 31, 14, APAGADO);
+        // Recarga: a parte escura diminui até o golpe voltar.
+        float total = Acao::recargaDoGolpe(h.golpes[s]);
+        float f = total > 0 ? std::clamp(h.recarga[s] / total, 0.0f, 1.0f) : 0;
+        if (f > 0) {
+            DrawRectangleRec({r.x + 2, r.y + 2, (r.width - 4) * f, r.height - 4}, {0, 0, 0, 150});
+            textoCentro(TextFormat("%.1f", h.recarga[s]), r.x + r.width - 26, r.y + 30, 15, TEXTO);
+        }
+    }
+    Rectangle r{x + 4 * (w + gap), y, wr, alt};
+    painel(r, {22, 30, 48, 235}, {65, 88, 113, 255});
+    textoCentro("ESPAÇO", r.x + wr / 2, r.y + 6, 14, APAGADO);
+    textoCentro("Rolar", r.x + wr / 2, r.y + 26, 20, TEXTO);
+    float f = std::clamp(h.rolarCd / ROLAR_RECARGA, 0.0f, 1.0f);
+    if (f > 0) DrawRectangleRec({r.x + 2, r.y + 2, (r.width - 4) * f, r.height - 4}, {0, 0, 0, 150});
+}
+
 // Desenha um quadro do cooperativo do ponto de vista do jogador "id": mapa
-// (com casas de 44 px e a câmera nele), itens, monstros, heróis, os 4 cartões
-// de jogador embaixo e os avisos.
+// (com casas de 44 px e a câmera nele), itens, avisos dos monstros, golpes,
+// monstros, heróis, a barra de golpes e os 4 cartões de jogador embaixo.
 void desenhar(const Mundo& w, int id, Visual& v, bool host) {
     auto& h = w.p[id];
-    float tile = 44;
-    float ox = std::clamp(720 - (v.p[id].x + .5f) * tile, 1410 - MAPA_LARGURA * tile, 30.f),
-          oy = std::clamp(455 - (v.p[id].y + .5f) * tile, 760 - MAPA_ALTURA * tile, 146.f);
+    double agora = GetTime();
+    const float topo = 145, fundo = 715;
+    Camera cam;
+    cam.tile = 44;
+    cam.ox = std::clamp(720 - (v.p[id].x + .5f) * cam.tile, 1410 - MAPA_LARGURA * cam.tile, 30.f);
+    cam.oy = std::clamp((topo + fundo) / 2 - (v.p[id].y + .5f) * cam.tile,
+                        fundo - MAPA_ALTURA * cam.tile, topo + 1);
+    float tile = cam.tile, ox = cam.ox, oy = cam.oy;
     bool vis[MAPA_ALTURA][MAPA_LARGURA]{};
     calcularCampoDeVisao(w.mapa, casa(h.x), casa(h.y), 12, vis);
     iniciarQuadro();
-    recortar({20, 145, 1400, 615});
+    recortar({20, topo, 1400, fundo - topo});
     for (int y = 0; y < MAPA_ALTURA; y++)
         for (int x = 0; x < MAPA_LARGURA; x++) {
             float px = ox + x * tile, py = oy + y * tile;
-            if (px + tile < 20 || px > 1420 || py + tile < 145 || py > 760) continue;
+            if (px + tile < 20 || px > 1420 || py + tile < topo || py > fundo) continue;
             v.visto[y][x] |= vis[y][x];
             if (!v.visto[y][x]) continue;
             TipoCelula t = w.mapa.celulas[y][x];
             Color c;
             switch (t) {
                 case PAREDE:
-                case TOCHA:
-                    c = {48, 50, 68, 255};
-                    break;
-                case TUMULO:
-                    c = {82, 80, 100, 255};
-                    break;
+                case TOCHA: c = {48, 50, 68, 255}; break;
+                case TUMULO: c = {82, 80, 100, 255}; break;
                 case PORTA:
-                case PORTAO:
-                    c = {125, 88, 51, 255};
-                    break;
+                case PORTAO: c = {125, 88, 51, 255}; break;
                 case ESCADA_DESCE:
-                case ESCADA_SOBE:
-                    c = {97, 133, 120, 255};
-                    break;
-                case POCA:
-                    c = {40, 96, 144, 255};
-                    break;
-                case LAVA:
-                    c = {170, 65, 28, 255};
-                    break;
-                case TEIA:
-                    c = {100, 105, 117, 255};
-                    break;
-                default:
-                    c = ((x + y) % 2) ? Color{31, 35, 48, 255} : Color{35, 39, 53, 255};
+                case ESCADA_SOBE: c = {97, 133, 120, 255}; break;
+                case POCA: c = {40, 96, 144, 255}; break;
+                case LAVA: c = {170, 65, 28, 255}; break;
+                case TEIA: c = {100, 105, 117, 255}; break;
+                default: c = ((x + y) % 2) ? Color{31, 35, 48, 255} : Color{35, 39, 53, 255};
             }
             if (!vis[y][x]) c = ColorBrightness(c, -.55f);
             DrawRectangleRec({px, py, tile - 1, tile - 1}, c);
@@ -193,29 +361,83 @@ void desenhar(const Mundo& w, int id, Visual& v, bool host) {
             DrawCircleV({x, y}, 8, d.tipo ? OURO : PERIGO);
             textoCentro(d.tipo ? "$" : "+", x, y - 11, 18, FUNDO);
         }
+    // Avisos dos monstros: a área do golpe que vem, em vermelho, enchendo até sair.
+    for (int i = 0; i < MAX_MONSTROS; i++) {
+        auto& e = w.m[i];
+        if (!e.vivo || e.golpeAtual < 0 || e.preparando <= 0 || !vis[e.y][e.x]) continue;
+        float total = Acao::avisoDoGolpe(e.golpeAtual);
+        float f = std::clamp(1 - e.preparando / total, 0.0f, 1.0f);
+        Acao::Alcance a = Acao::alcanceDoGolpe(e.golpeAtual);
+        float linha = 0;
+        if (a.area == Acao::A_LINHA)
+            linha = std::min(a.alcance, Acao::distanciaAteParede(w.mapa, e.ax, e.ay, e.adx, e.ady, 8) + .3f);
+        if (a.area == Acao::A_PROJETIL)
+            linha = std::min(std::min(a.alcance, 6.0f),
+                             Acao::distanciaAteParede(w.mapa, e.ax, e.ay, e.adx, e.ady, 8));
+        desenharArea(cam, e.golpeAtual, e.ax, e.ay, e.adx, e.ady, e.alvoX, e.alvoY, linha,
+                     {235, 70, 60, 255}, f);
+    }
+    // Golpes recém-usados.
+    for (auto& f : v.efeitos)
+        if (f.ev.tipo == EV_GOLPE) desenharGolpe(cam, f, agora);
+    // Projéteis.
+    for (int i = 0; i < MAX_PROJETEIS; i++) {
+        if (!v.ta[i]) continue;
+        auto& t = w.tiros[i];
+        Vector2 o = cam.tela(v.t[i].x, v.t[i].y);
+        Color cor = corDoElemento(GOLPES[t.golpe].elemento);
+        DrawCircleV({o.x - t.dx * 10, o.y - t.dy * 10}, 6, Fade(cor, .35f));
+        DrawCircleV(o, 10, Fade(cor, .45f));
+        DrawCircleV(o, 6, cor);
+        if (t.doMonstro) DrawCircleLinesV(o, 10, {235, 70, 60, 255});
+    }
+    // Monstros (com o elemento ao lado da barra de vida).
     for (int i = 0; i < MAX_MONSTROS; i++) {
         auto& e = w.m[i];
         if (!e.vivo || !vis[e.y][e.x]) continue;
         float x = ox + (v.m[i].x + .5f) * tile, y = oy + (v.m[i].y + .5f) * tile;
         auto& sp = spriteMonstro(e.tipo);
-        sprite(sp.data(), x - 19, y - 23, 2.3f);
+        sprite(sp.data(), x - 19, y - 23, 2.3f, e.atordoado > 0 ? .6f : 1.f);
+        iconeDoElemento(e.elemento, x - 35, y - 32, 1.5f);
         barra(x - 20, y - 27, 40, 4, e.hp, e.maxhp, PERIGO);
+        if (e.atordoado > 0) textoCentro("zz", x + 18, y - 44, 15, CIANO);
         if (TIPOS_DE_MONSTRO[e.tipo].especial & (CHEFE | MINI_CHEFE))
             textoCentro("CHEFE", x, y - 47, 15, OURO);
     }
+    // Heróis: um triângulo mostra para onde olham (e para onde vão os golpes).
     for (int i = 0; i < 4; i++) {
         auto& a = w.p[i];
         if (!a.ativo) continue;
         float x = ox + (v.p[i].x + .5f) * tile, y = oy + (v.p[i].y + .5f) * tile;
+        Color corEl = corDoElemento(a.elemento);
+        if (a.rolando > 0)   // rastro do rolamento
+            for (int k = 1; k <= 3; k++) {
+                definirCorDoHeroi(cores[i]);
+                sprite(HEROI.data(), x - 19 - a.dirX * k * 14, y - 23 - a.dirY * k * 14, 2.3f, 1,
+                       .45f - k * .12f);
+            }
         DrawCircleLines((int)x, (int)y + 11, 17, cores[i]);
+        if (a.hp > 0) {
+            Vector2 ponta = {x + a.dirX * 30, y + 4 + a.dirY * 30};
+            Vector2 l1 = {x + a.dirX * 20 - a.dirY * 7, y + 4 + a.dirY * 20 + a.dirX * 7};
+            Vector2 l2 = {x + a.dirX * 20 + a.dirY * 7, y + 4 + a.dirY * 20 - a.dirX * 7};
+            DrawTriangle(ponta, l1, l2, corEl);
+            DrawTriangle(ponta, l2, l1, corEl);
+        }
         definirCorDoHeroi(cores[i]);
-        sprite(HEROI.data(), x - 19, y - 23, 2.3f, 1, a.hp ? 1.f : .35f);
+        float alfa = a.hp ? (a.invul > 0 && std::fmod(agora, .2) < .1 ? .55f : 1.f) : .35f;
+        sprite(HEROI.data(), x - 19, y - 23, 2.3f, 1, alfa);
+        if (a.escudo > 0) DrawCircleLines((int)x, (int)y, 26, {120, 200, 255, 220});
+        if (a.forca > 0) DrawCircleLines((int)x, (int)y, 29, {255, 150, 70, 220});
         textoCentro(a.hp ? "P" + std::to_string(i + 1) : "CAIDO", x, y - 40, 17, cores[i]);
         if (a.hp == 0 && a.revive > 0)
             barra(x - 23, y + 20, 46, 5, (int)(a.revive * 100), 200, CIANO);
-        if (a.recarga > .35f && a.hp > 0) DrawCircleLines((int)x, (int)y, 32, Fade(cores[i], .5f));
     }
+    // Números de dano, curas, níveis.
+    for (auto& f : v.efeitos)
+        if (f.ev.tipo != EV_GOLPE && f.ev.tipo != EV_ROLOU) desenharNumero(cam, f, agora);
     pararDeRecortar();
+    // Cabeçalho.
     texto("MASMORRA  |  COOPERATIVO", 30, 20, 30, OURO);
     texto("Andar " + std::to_string(w.andar) + " / " + std::to_string(NUM_ANDARES) + "   |   " +
               (host ? "HOST" : "CLIENTE") + "   |   " + std::to_string(w.n) + "/4 jogadores",
@@ -223,24 +445,28 @@ void desenhar(const Mundo& w, int id, Visual& v, bool host) {
     texto("Monstros: vida +" + std::to_string(escalaVida(w.n) - 100) + "%  |  dano +" +
               std::to_string(escalaDano(w.n) - 100) + "%",
           780, 35, 23, TEXTO);
+    // Barra de golpes e cartões dos jogadores.
+    barraDeGolpes(h, 724);
     for (int i = 0; i < 4; i++) {
         auto& a = w.p[i];
         float x = 30 + i * 350.f;
-        painel({x, 775, 330, 88});
-        texto(a.ativo ? "P" + std::to_string(i + 1) + (id == i ? " (VOCE)" : "") + "  NV " +
-                            std::to_string(a.nivel)
-                      : "VAGA LIVRE",
-              x + 10, 783, 20, cores[i]);
-        if (a.ativo) {
-            barra(x + 12, 811, 306, 14, a.hp, a.maxhp, a.hp ? VIDA : PERIGO);
-            texto(std::to_string(a.hp) + "/" + std::to_string(a.maxhp) + "  Pocoes: " +
-                      std::to_string(a.pocoes) + "   Ouro: " + std::to_string(a.ouro),
-                  x + 12, 829, 19, TEXTO);
+        painel({x, 790, 330, 72});
+        if (!a.ativo) {
+            texto("VAGA LIVRE", x + 12, 814, 19, cores[i]);
+            continue;
         }
+        iconeDoElemento(a.elemento, x + 10, 797, 2.0f);
+        texto("P" + std::to_string(i + 1) + (id == i ? " (VOCE)" : "") + "  NV " +
+                  std::to_string(a.nivel) + "  " + NOMES_DOS_ELEMENTOS[a.elemento],
+              x + 34, 796, 18, cores[i]);
+        barra(x + 12, 820, 306, 12, a.hp, a.maxhp, a.hp ? VIDA : PERIGO);
+        texto(std::to_string(a.hp) + "/" + std::to_string(a.maxhp) + "   Pocoes: " +
+                  std::to_string(a.pocoes) + "   Ouro: " + std::to_string(a.ouro),
+              x + 12, 837, 17, TEXTO);
     }
-    textoCentro(
-        "WASD: mover | ESPACO: atacar | Q: pocao | E: reviver (2s) | R: descer juntos | ESC: sair",
-        720, 870, 19, APAGADO);
+    textoCentro("WASD: mover e mirar | 1-4: golpes | ESPACO: rolar | Q: pocao | E: reviver (2s) | "
+                "R: descer juntos | ESC: sair",
+                720, 873, 17, APAGADO);
     if (w.estado) {
         painel({400, 310, 640, 220});
         textoCentro(w.estado == 1 ? "VITORIA DA EQUIPE!" : "A EQUIPE FOI DERROTADA", 720, 355, 35,
@@ -277,11 +503,13 @@ void host() {
         aviso("Nao foi possivel abrir a porta TCP 27855.");
         return;
     }
-    Mundo w;
-    w.iniciar(sementeDoRelogio());
+    static Mundo w;   // grande: fica fora da pilha
+    w = Mundo{};
+    w.iniciar(sementeDoRelogio(), elementoEscolhido);
     std::array<Canal, 4> canais;
     std::array<double, 4> ultimo{};
-    Visual v;
+    static Visual v;
+    v = Visual{};
     double snapshotEm = 0;
     while (!WindowShouldClose() && !IsKeyPressed(KEY_ESCAPE)) {
         double agora = GetTime();
@@ -311,7 +539,7 @@ void host() {
                         c.limpar();
                         break;
                     }
-                    w.entrar(i);
+                    w.entrar(i, e.elemento);
                 }
                 w.p[i].entrada = e;
                 ultimo[i] = agora;
@@ -349,8 +577,10 @@ void cliente(const std::string& ip) {
         aviso("IP invalido ou conexao indisponivel.");
         return;
     }
-    Mundo w;
-    Visual v;
+    static Mundo w;   // grande: fica fora da pilha
+    w = Mundo{};
+    static Visual v;
+    v = Visual{};
     int id = -1;
     double inicio = GetTime(), ultimo = inicio, envio = 0;
     std::string erro;
@@ -401,7 +631,7 @@ void cliente(const std::string& ip) {
 }
 } // namespace
 
-// Menu da sala: criar (host), digitar o IP e entrar, ou voltar.
+// Menu da sala: o elemento do herói, criar (host), digitar o IP e entrar, ou voltar.
 void mostrarMultiplayer() {
     CoopRede::Sistema rede;
     if (!rede.ok) {
@@ -414,17 +644,32 @@ void mostrarMultiplayer() {
     while (!WindowShouldClose()) {
         iniciarQuadro();
         fundoEstrelado();
-        textoCentro("MASMORRA COOPERATIVA", 720, 110, 46, OURO);
-        painel({325, 225, 790, 510});
-        textoCentro("Ate 4 jogadores | Rede local / IP", 720, 255, 28, CIANO);
-        bool criar = botao({500, 320, 440, 60}, "CRIAR SALA (HOST)");
-        textoCentro("IP do computador que criou a sala:", 720, 412, 23, TEXTO);
-        Rectangle campo{500, 450, 440, 56};
+        textoCentro("MASMORRA COOPERATIVA", 720, 80, 46, OURO);
+        painel({325, 160, 790, 640});
+        textoCentro("Ate 4 jogadores | Rede local / IP", 720, 188, 28, CIANO);
+        // Elemento: < ícone Nome > e o golpe inicial.
+        textoCentro("Seu elemento", 720, 236, 20, APAGADO);
+        Rectangle esq{420, 262, 56, 64}, dir{964, 262, 56, 64};
+        bool clicouEsq = botao(esq, "<"), clicouDir = botao(dir, ">");
+        Color corEl = corDoElemento(elementoEscolhido);
+        painel({486, 262, 468, 64}, PAINEL2, corEl);
+        iconeDoElemento(elementoEscolhido, 506, 272, 5.0f);
+        texto(NOMES_DOS_ELEMENTOS[elementoEscolhido], 570, 268, 28, corEl);
+        texto(std::string("Golpe inicial: ") +
+                  GOLPES[golpeInicialDoElemento((Elemento)elementoEscolhido)].nome,
+              570, 300, 17, TEXTO);
+        if (clicouEsq || (!editar && IsKeyPressed(KEY_LEFT)))
+            elementoEscolhido = (elementoEscolhido + NUM_ELEMENTOS - 1) % NUM_ELEMENTOS;
+        if (clicouDir || (!editar && IsKeyPressed(KEY_RIGHT)))
+            elementoEscolhido = (elementoEscolhido + 1) % NUM_ELEMENTOS;
+        bool criar = botao({500, 360, 440, 60}, "CRIAR SALA (HOST)");
+        textoCentro("IP do computador que criou a sala:", 720, 452, 23, TEXTO);
+        Rectangle campo{500, 490, 440, 56};
         painel(campo, PAINEL2, editar ? CIANO : APAGADO);
-        textoCentro(ip, 720, 463, 27, TEXTO);
+        textoCentro(ip, 720, 503, 27, TEXTO);
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) editar = mouseSobre(campo);
-        bool entrar = botao({500, 535, 440, 60}, "ENTRAR NA SALA");
-        bool voltar = botao({500, 635, 440, 60}, "VOLTAR");
+        bool entrar = botao({500, 575, 440, 60}, "ENTRAR NA SALA");
+        bool voltar = botao({500, 675, 440, 60}, "VOLTAR");
         terminarQuadro();
         if (voltar || IsKeyPressed(KEY_ESCAPE)) break;
         if (editar) {

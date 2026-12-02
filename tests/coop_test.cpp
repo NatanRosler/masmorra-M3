@@ -9,6 +9,187 @@
 #include <thread>
 #include <chrono>
 using namespace Coop;
+// ---- v1.29: combate de ação ----------------------------------------------------
+// Um mundo vazio (tudo chão, sem monstros) com o herói 0 em (10, 10) olhando
+// para a direita.
+static Mundo& mundoVazio(int elemento) {
+    static Mundo w;
+    w = Mundo{};
+    w.iniciar(777, elemento);
+    for (auto& m : w.m)
+        m.vivo = false;
+    for (auto& l : w.mapa.celulas)
+        for (auto& t : l)
+            t = CHAO;
+    for (int x = 0; x < MAPA_LARGURA; x++)
+        w.mapa.celulas[0][x] = w.mapa.celulas[MAPA_ALTURA - 1][x] = PAREDE;
+    for (int y = 0; y < MAPA_ALTURA; y++)
+        w.mapa.celulas[y][0] = w.mapa.celulas[y][MAPA_LARGURA - 1] = PAREDE;
+    auto& h = w.p[0];
+    h.x = 10;
+    h.y = 10;
+    h.dirX = 1;
+    h.dirY = 0;
+    h.invul = 0;
+    return w;
+}
+static Inimigo& monstroEm(Mundo& w, int i, int x, int y, int elemento, int hp) {
+    auto& e = w.m[i];
+    e = Inimigo{};
+    e.vivo = true;
+    e.x = x;
+    e.y = y;
+    e.elemento = elemento;
+    e.hp = e.maxhp = e.basehp = hp;
+    e.dano = 10;
+    e.recarga = 99;   // não ataca (a não ser que o teste queira)
+    e.passo = 99;
+    return e;
+}
+static void testesDeAcao() {
+    using namespace Acao;
+    // Geometria das áreas.
+    Alcance corte = alcanceDoGolpe(G_ARRANHAO);
+    assert(corte.area == A_LEQUE);
+    assert(dentroDaArea(corte, 0, 0, 1, 0, 1.2f, 0));      // na frente
+    assert(!dentroDaArea(corte, 0, 0, 1, 0, -1.2f, 0));    // atrás
+    assert(!dentroDaArea(corte, 0, 0, 1, 0, 3.0f, 0));     // longe demais
+    Alcance coluna = alcanceDoGolpe(G_LABAREDA);
+    assert(coluna.area == A_CIRCULO && dentroDaArea(coluna, 0, 0, 1, 0, 3, 0) &&
+           !dentroDaArea(coluna, 0, 0, 1, 0, 0.5f, 0));
+    Alcance feixe = alcanceDoGolpe(G_JATO_DAGUA);
+    assert(feixe.area == A_LINHA && feixe.atravessa && dentroDaArea(feixe, 0, 0, 0, 1, 0, 5) &&
+           !dentroDaArea(feixe, 0, 0, 0, 1, 2, 2));
+    assert(alcanceDoGolpe(G_TOCHA).area == A_PROJETIL);
+    assert(alcanceDoGolpe(G_ESCUDO).raio == 0);               // em si mesmo
+    assert(alcanceDoGolpe(G_TERREMOTO).distancia == 0);       // anel em volta
+    // Recarga: PP baixo = recarga maior.
+    assert(recargaDoGolpe(G_INFERNO) > recargaDoGolpe(G_TOCHA) && recargaDoGolpe(G_GOLPE) < 1);
+    // Eficácia no dano.
+    int efic = 0;
+    int normal = dano(30, G_GOLPE_FORTE, NORMAL, NORMAL, 1, efic);
+    assert(efic == 2 && normal > 0);
+    dano(30, G_TOCHA, FOGO, PLANTA, 1, efic);
+    assert(efic == 4);
+    assert(dano(30, G_ESCUDO, NORMAL, NORMAL, 1, efic) == 0);
+    // O elemento escolhido decide o golpe inicial.
+    {
+        Mundo& w = mundoVazio(AGUA);
+        bool temJato = false;
+        for (int s = 0; s < w.p[0].numGolpes; s++)
+            temJato |= w.p[0].golpes[s] == G_JATO_DAGUA;
+        assert(w.p[0].elemento == AGUA && temJato);
+    }
+    // Golpe sem alvo: sai mesmo assim (evento de golpe e projétil voando), e o
+    // projétil para na parede.
+    {
+        Mundo& w = mundoVazio(FOGO);
+        auto& h = w.p[0];
+        h.golpes[0] = G_TOCHA;
+        h.recarga[0] = 0;
+        int antes = w.ultimoEvento;
+        h.entrada = {0, 0, B_GOLPE1};
+        w.atualizar(.02f);
+        assert(w.ultimoEvento == antes + 1 && w.eventos[w.ultimoEvento % MAX_EVENTOS].tipo == EV_GOLPE);
+        int voando = 0;
+        for (auto& t : w.tiros)
+            voando += t.ativo;
+        assert(voando == 1 && h.recarga[0] > 0);
+        w.mapa.celulas[10][13] = PAREDE;
+        h.entrada = {};
+        for (int i = 0; i < 20; i++)
+            w.atualizar(.05f);
+        for (auto& t : w.tiros)
+            assert(!t.ativo);
+    }
+    // Projétil acerta o monstro com a eficácia certa (Fogo contra Planta).
+    {
+        Mundo& w = mundoVazio(FOGO);
+        auto& h = w.p[0];
+        h.golpes[0] = G_TOCHA;
+        h.recarga[0] = 0;
+        auto& e = monstroEm(w, 0, 14, 10, PLANTA, 500);
+        h.entrada = {0, 0, B_GOLPE1};
+        w.atualizar(.02f);
+        h.entrada = {};
+        bool acertou = false;
+        for (int i = 0; i < 30 && !acertou; i++) {
+            int antes = w.ultimoEvento;
+            w.atualizar(.05f);
+            for (int id = antes + 1; id <= w.ultimoEvento; id++) {
+                auto& ev = w.eventos[id % MAX_EVENTOS];
+                if (ev.tipo == EV_DANO) {
+                    assert(ev.efic == 4 && ev.valor > 0);
+                    acertou = true;
+                }
+            }
+        }
+        assert(acertou && e.hp < 500);
+    }
+    // Monstro marca a área antes (o herói não leva dano na hora) e o golpe sai
+    // depois do aviso. Rolando para fora, o herói escapa.
+    for (int rolar = 0; rolar < 2; rolar++) {
+        Mundo& w = mundoVazio(NORMAL);
+        auto& h = w.p[0];
+        auto& e = monstroEm(w, 0, 11, 10, NORMAL, 500);
+        e.golpes[0] = G_ESMAGAR;   // impacto à frente (precisão 80: tenta algumas vezes)
+        e.numGolpes = 1;
+        bool levou = false;
+        for (int tentativa = 0; tentativa < 12 && !levou; tentativa++) {
+            h.x = 10;
+            h.y = 10;
+            h.hp = h.maxhp;
+            h.invul = 0;
+            h.rolarCd = 0;
+            e.recarga = 0;
+            e.preparando = 0;
+            e.golpeAtual = -1;
+            h.entrada = {};
+            w.atualizar(.02f);
+            assert(e.preparando > 0 && h.hp == h.maxhp);   // só o aviso
+            if (rolar) {
+                h.entrada = {-1, 0, B_ROLAR};
+                w.atualizar(.02f);
+                assert(h.rolando > 0);
+            }
+            h.entrada = {};
+            for (int i = 0; i < 40 && e.golpeAtual >= 0; i++)
+                w.atualizar(.05f);
+            levou = h.hp < h.maxhp;
+            e.recarga = 99;
+        }
+        assert(rolar ? !levou : levou);
+        if (rolar) assert(h.x < 8.5f);   // rolou ~2,6 casas para a esquerda
+    }
+    // Subindo de nível, o herói aprende golpes do elemento (nunca mais de 4).
+    {
+        Mundo& w = mundoVazio(FOGO);
+        auto& h = w.p[0];
+        Mundo::aprenderAte(h, h.nivel + 1, 30);
+        assert(h.numGolpes == MAX_GOLPES);
+        bool temInferno = false;
+        for (int s = 0; s < h.numGolpes; s++)
+            temInferno |= h.golpes[s] == G_INFERNO;
+        assert(temInferno);
+    }
+    // Snapshot leva projéteis e eventos.
+    {
+        Mundo& w = mundoVazio(FOGO);
+        w.p[0].golpes[0] = G_TOCHA;
+        w.p[0].recarga[0] = 0;
+        w.p[0].entrada = {0, 0, B_GOLPE1};
+        w.atualizar(.02f);
+        Mundo v;
+        int id = -1;
+        assert(lerSnapshot(snapshot(w, 0), v, id));
+        int voando = 0;
+        for (auto& t : v.tiros)
+            voando += t.ativo;
+        assert(voando == 1 && v.ultimoEvento == w.ultimoEvento &&
+               v.eventos[v.ultimoEvento % MAX_EVENTOS].golpe == G_TOCHA);
+    }
+}
+
 int main() {
     assert(escalaVida(1) == 100 && escalaVida(4) == 235 && escalaDano(4) == 136);
     Mundo w;
@@ -40,8 +221,10 @@ int main() {
     b.pop_back();
     assert(!lerSnapshot(b, v, id));
     Entrada en;
-    assert(lerComando(comando({1, -1, 7}), en) && en.dx == 1 && en.dy == -1);
+    assert(lerComando(comando({1, -1, 7, AGUA}), en) && en.dx == 1 && en.dy == -1 && en.elemento == AGUA);
     assert(!lerComando(comando({2, 0, 0}), en));
+    assert(!lerComando(comando({0, 0, 256}), en));
+    assert(!lerComando(comando({0, 0, 0, NUM_ELEMENTOS}), en));
     // All 13 generated levels: spawn and exit reachable, boss exists on final floor.
     for (int a = 1; a <= NUM_ANDARES; a++) {
         w.andar = a;
@@ -89,7 +272,7 @@ int main() {
     w.p[1].x = w.p[0].x;
     w.p[1].y = w.p[0].y;
     w.p[1].hp = 0;
-    w.p[0].entrada = {0, 0, 4};
+    w.p[0].entrada = {0, 0, B_REVIVER};
     for (int i = 0; i < 42; i++)
         w.atualizar(.05f);
     assert(w.p[1].hp > 0);
@@ -99,11 +282,20 @@ int main() {
     w.p[1].x = 10;
     w.p[1].y = 10;
     w.mapa.celulas[10][11] = CHAO;
-    w.m[0] = {true, 0, 11, 10, 1, 100, 100, 5, 1, 0, 1};
-    w.p[0].recarga = 0;
-    w.p[1].recarga = 0;
-    w.p[0].entrada = {0, 0, 1};
-    w.p[1].entrada = {0, 0, 1};
+    w.m[0] = Inimigo{};
+    w.m[0].vivo = true;
+    w.m[0].x = 11;
+    w.m[0].y = 10;
+    w.m[0].hp = w.m[0].maxhp = w.m[0].basehp = 1;
+    w.m[0].recarga = 5;
+    for (int q = 0; q < 2; q++) {
+        w.p[q].dirX = 1;
+        w.p[q].dirY = 0;
+        w.p[q].golpes[0] = G_GOLPE;   // impacto logo à frente (precisão 100)
+        w.p[q].recarga[0] = 0;
+        w.p[q].invul = 0;
+        w.p[q].entrada = {0, 0, B_GOLPE1};
+    }
     int antes = w.p[0].xp;
     w.atualizar(.05f);
     assert(!w.m[0].vivo && w.p[0].xp == antes + 10);
@@ -111,14 +303,15 @@ int main() {
     w.p[0].y = w.ey;
     w.p[1].x = w.ex;
     w.p[1].y = w.ey;
-    w.p[0].entrada = {0, 0, 8};
+    w.p[0].entrada = {0, 0, B_ESCADA};
     w.p[1].entrada = {0, 0, 0};
     int andar = w.andar;
     w.atualizar(.05f);
     assert(w.andar == andar);
-    w.p[1].entrada.flags = 8;
+    w.p[1].entrada.flags = B_ESCADA;
     w.atualizar(.05f);
     assert(w.andar == andar + 1);
+    testesDeAcao();
     // Real TCP loopback, including a full snapshot.
     CoopRede::Sistema sistema;
     assert(sistema.ok);
@@ -134,7 +327,7 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     assert(h.vivo() && pronto);
-    assert(c.enviar(comando({-1, 1, 3})));
+    assert(c.enviar(comando({-1, 1, 3, FOGO})));
     std::vector<uint8_t> msg;
     bool recebeu = false;
     for (int i = 0; i < 200 && !recebeu; i++) {
@@ -162,4 +355,6 @@ int main() {
     CoopRede::fechar(l);
     std::cout << "OK: scaling, snapshots, invalid commands, 13 floors, movement, walls, revive, "
                  "combat, team stairs, TCP, disconnect\n";
+    std::cout << "OK (v1.29): areas, golpes sem alvo, projeteis, parede, elemento, eficacia, aviso "
+                 "dos monstros, rolamento, aprender golpes\n";
 }

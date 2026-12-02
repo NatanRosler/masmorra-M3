@@ -1399,3 +1399,48 @@ Ajustes desta versão:
 - O menu principal ganhou o botão MULTIPLAYER; os botões e o texto foram
   reposicionados para não se sobreporem.
 - Ao sair do cooperativo, o herói do menu volta à cor padrão.
+
+## Combate de ação no multiplayer (v1.29)
+
+O cooperativo deixou de ter um ataque único: agora usa os golpes e os
+elementos do jogo, em tempo real. O solo continua por turnos.
+
+- **Elemento:** escolhido no menu da sala. O herói começa com Golpe, Escudo e
+  o golpe inicial do elemento (`golpeInicialDoElemento`) e, a cada nível,
+  aprende os golpes que o solo ensinaria (`golpesDoNivel`). Com 4 golpes, um
+  golpe de dano novo entra no lugar do mais fraco, se for pelo menos tão forte.
+- **Golpes nas teclas 1 a 4**, sempre na direção para onde o herói olha (a
+  última direção em que andou, marcada por um triângulo da cor do elemento).
+  O golpe sai mesmo sem alvo.
+- **Formato e alcance** (`src/acao.cpp`, `alcanceDoGolpe`), pelo mesmo
+  agrupamento que escolhe a animação da batalha (`formaDoGolpe`, que saiu de
+  `golpes_visuais.cpp` para `acao.cpp`):
+  corte/mordida = leque curto; projétil = voa ~10 casas/s até 6 casas e para
+  no primeiro monstro ou parede; coluna = círculo 3 casas à frente; feixe =
+  linha de 5,5 casas que atravessa todos até a parede; chicote = linha de 3,3
+  que pega o primeiro; nuvem = cone de 3 casas; relâmpago = cai no monstro mais
+  perto à frente (até 5 casas); grito = anel em volta; impacto = logo à frente
+  (Investida, Ataque Rápido e Golpe Final avançam junto; Terremoto é um anel).
+  Golpes de área (`Golpe::area`) ganham uma área maior.
+- **PP vira recarga:** `0,4 + 7 / PP` segundos (PP 12 ≈ 1 s, PP 5 = 1,8 s);
+  golpes sem limite de PP, 0,55 s.
+- **Dano** (`Acao::dano`): `ataque x poder / 45`, +30% se o golpe for do
+  elemento de quem usa, vezes a eficácia (x2, x½ ou x0), com 85% a 100% de
+  variação. A precisão do golpe conta: pode errar.
+- **Golpes sem dano:** Escudo e parecidos cortam o dano pela metade por 3 s;
+  Grito de Guerra e Foco dão +50% de dano por 5 s; curas devolvem vida;
+  Pó do Sono, Hipnose e os gritos atordoam os monstros por 1 a 1,6 s.
+- **Monstros:** usam os golpes de dano da espécie (`golpesDoMonstro`). Quando
+  um herói está no alcance, o monstro para e marca a área em vermelho no chão
+  (`avisoDoGolpe`: 0,5 a 0,95 s); o golpe sai na área marcada, mesmo que o
+  herói tenha saído dela.
+- **Rolamento (Espaço):** 2,6 casas em 0,25 s, invencível durante a rolada,
+  recarga de 0,9 s.
+- **Rede:** cada golpe usado vira um `Evento` (golpe, origem, direção, alvo,
+  dano, eficácia) que vai no snapshot; cada computador desenha os eventos
+  novos. Os projéteis também vão no snapshot e andam sozinhos entre as
+  mensagens. A versão do protocolo mudou (`PROTOCOLO`): um jogo v1.28 não
+  entra numa sala v1.29.
+- **Testes novos** em `tests/coop_test.cpp`: áreas, golpe sem alvo, projétil
+  na parede, eficácia, elemento escolhido, aviso dos monstros, rolamento e
+  golpes aprendidos.
