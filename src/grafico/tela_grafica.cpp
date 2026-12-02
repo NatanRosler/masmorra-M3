@@ -1043,12 +1043,13 @@ void faixaDeDestaque(const Jogo& jogo) {
 }
 // ---------------------------------------------------------------------------
 // MOVIMENTO SUAVE NO MAPA
-// A lógica anda de célula em célula; aqui o desenho "persegue" a posição real,
-// então o jogador e os monstros deslizam em vez de pular. A câmera segue a
-// posição desenhada do jogador.
+// O herói usa a posição fracionária da caminhada livre. Os monstros ainda
+// interpolam as células da lógica original; a câmera segue o herói.
 // ---------------------------------------------------------------------------
 struct PosicaoSuave { float x, y; };
 PosicaoSuave jogadorSuave;
+PosicaoSuave jogadorLivre;
+int andarDaPosicaoLivre = -1;
 PosicaoSuave monstrosSuaves[MAX_MONSTROS];
 int andarDesenhado = -1;
 double ultimoQuadroDoMapa = 0;
@@ -1079,7 +1080,15 @@ void atualizarPosicoesSuaves(const Jogo& jogo) {
         Efeitos::limparParticulas(Efeitos::CAMADA_MAPA);
         prepararTapete(jogo);
     }
-    seguir(jogadorSuave,jogo.jogador.x,jogo.jogador.y,novoAndar,dt);
+    // O controlador gráfico fornece a posição exata; a grade continua sendo
+    // a referência para visão, monstros e eventos. Em teletransportes, alinhar.
+    if (andarDaPosicaoLivre == jogo.andar &&
+        (int)std::floor(jogadorLivre.x + 0.5f) == jogo.jogador.x &&
+        (int)std::floor(jogadorLivre.y + 0.5f) == jogo.jogador.y) {
+        jogadorSuave = jogadorLivre;
+    } else {
+        jogadorSuave = {(float)jogo.jogador.x, (float)jogo.jogador.y};
+    }
     const Andar& a=andarAtual(jogo);
     for(int i=0;i<a.numMonstros;i++) seguir(monstrosSuaves[i],a.monstros[i].x,a.monstros[i].y,novoAndar,dt);
 }
@@ -1576,7 +1585,7 @@ void mapa(const Jogo& jogo) {
         }
         desenharMonstroNoMapa(jogo,m,px,py);
     }
-    float hx,hy; naTela(jogadorSuave.x,jogadorSuave.y,hx,hy);
+    float hx=jogadorSuave.x*TAM, hy=jogadorSuave.y*TAM;
     if(jogo.furtivo) {
         // Furtivo: o herói fica escuro e meio transparente, sem o brilho da tocha.
         desenharSprite(HEROI,hx+2,hy+1,1.25f,0.55f,0.7f);
@@ -2116,6 +2125,11 @@ void sonsDoMapa(const Jogo& jogo) {
         if(p==PASSO_OGRO && aVista && d<=4) Efeitos::tremer(1.6f,0.12);
         if(p==PASSO_CHEFE && d<=6) Efeitos::tremer(3.0f,0.2);
     }
+}
+
+void definirPosicaoLivre(float x,float y,int andar) {
+    jogadorLivre = {x,y};
+    andarDaPosicaoLivre = andar;
 }
 
 void desenharJogo(const Jogo& jogo) {

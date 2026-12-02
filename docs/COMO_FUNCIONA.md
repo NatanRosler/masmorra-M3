@@ -1372,3 +1372,30 @@ o resultado contra cada inimigo, colorido.
 - `faixaBotao` agora devolve se o destaque dourado já chegou ao botão, para o
   texto por cima trocar de cor junto.
 - O `.gitignore` perdeu as linhas repetidas da v1.26.
+
+## Multiplayer cooperativo e movimento livre (v1.28)
+
+O Marcel fez dois recursos novos, explicados em detalhe em
+[LEIA_MULTIPLAYER.md](../LEIA_MULTIPLAYER.md) e `LEIA_MOVIMENTO_LIVRE.txt`:
+
+- **Movimento livre** (só na versão gráfica, em `src/grafico/main.cpp`): o herói
+  anda de forma contínua, com diagonais, enquanto a tecla está segurada. A
+  lógica continua em casas: ao cruzar para a próxima casa, o jogo chama a mesma
+  `processarTecla` de antes, que cuida de lutas, portas, itens e NPCs. O desenho
+  usa a posição fracionária (`definirPosicaoLivre`).
+- **Multiplayer cooperativo pela rede** (`src/grafico/coop*.h/.cpp`): até 4
+  jogadores, um deles é o host (o único que simula; os outros mandam as teclas
+  e recebem o mundo). É um modo à parte do solo, com combate em tempo real, e
+  reaproveita o gerador, as espécies, os chefes, a visão e os caminhos.
+  Testes: `tests/coop_test.cpp`.
+
+Ajustes desta versão:
+
+- Os arquivos tinham ido para a raiz do repositório; voltaram para
+  `src/grafico/` (e o teste para `tests/`), onde o CMake e o
+  `compilar_windows.bat` procuram.
+- O código do cooperativo foi formatado (linhas de até 100 colunas) e
+  comentado, sem mudar a lógica.
+- O menu principal ganhou o botão MULTIPLAYER; os botões e o texto foram
+  reposicionados para não se sobreporem.
+- Ao sair do cooperativo, o herói do menu volta à cor padrão.

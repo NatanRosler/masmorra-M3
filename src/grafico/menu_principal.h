@@ -2,7 +2,7 @@
 
 // Apenas apresentacao. Nao altera as regras do jogo original.
 // O que o jogador escolheu no menu principal.
-enum EscolhaDoMenu { MENU_SAIR, MENU_NOVO_JOGO, MENU_CONTINUAR };
+enum EscolhaDoMenu { MENU_SAIR, MENU_NOVO_JOGO, MENU_CONTINUAR, MENU_MULTIPLAYER };
 // Mostra o menu (com "Continuar" se houver partida salva) e devolve a escolha.
 // MENU_SAIR quando o jogador fecha a janela ou escolhe Sair.
 int mostrarMenuPrincipal();

@@ -21,16 +21,17 @@
 namespace {
 using namespace Ui;
 // Com partida salva aparece mais um botão ("CONTINUAR") no topo.
-enum Opcao { CONTINUAR, JOGAR, COMO_JOGAR, ITENS, PONTUACAO, BESTIARIO_OPCAO, CONQUISTAS_OPCAO, OPCOES_OPCAO, SAIR, NUM_OPCOES };
-const char* NOMES_DAS_OPCOES[NUM_OPCOES] = {"CONTINUAR","NOVO JOGO","COMO JOGAR","ITENS","PONTUAÇÃO","BESTIÁRIO","CONQUISTAS","OPÇÕES","SAIR"};
+enum Opcao { CONTINUAR, JOGAR, MULTIPLAYER, COMO_JOGAR, ITENS, PONTUACAO, BESTIARIO_OPCAO, CONQUISTAS_OPCAO, OPCOES_OPCAO, SAIR, NUM_OPCOES };
+const char* NOMES_DAS_OPCOES[NUM_OPCOES] = {"CONTINUAR","NOVO JOGO","MULTIPLAYER","COMO JOGAR","ITENS","PONTUAÇÃO","BESTIÁRIO","CONQUISTAS","OPÇÕES","SAIR"};
 bool temSave = false;          // atualizado ao abrir o menu
 std::string resumoDoSave;
 int numBotoes() { return temSave ? NUM_OPCOES : NUM_OPCOES - 1; }
 // A opção do botão i (sem save, o primeiro botão já é "NOVO JOGO").
 int opcaoDoBotao(int i) { return temSave ? i : i + 1; }
 Rectangle botaoDoMenu(int i) {
-    // 8 botões com espaço de 50; com o CONTINUAR (9 botões) ficam mais juntos.
-    return temSave ? Rectangle{155,346.0f+i*47,390,41} : Rectangle{155,350.0f+i*50,390,44};
+    // 9 botões (com o MULTIPLAYER); com o CONTINUAR (10 botões) ficam mais juntos.
+    // v1.28: começam mais acima, para não encostar no texto nem na linha de baixo.
+    return temSave ? Rectangle{155,326.0f+i*44,390,38} : Rectangle{155,326.0f+i*48,390,42};
 }
 
 bool clicou(Rectangle r) {
@@ -73,8 +74,8 @@ void titulo() {
 }
 void inicio(int cursor) {
     titulo();
-    texto("Explore treze andares, descubra itens e",151,279,25,TEXTO);
-    texto("enfrente criaturas em combates por turnos.",151,315,25,TEXTO);
+    texto("Explore treze andares, descubra itens e",151,258,23,TEXTO);
+    texto("enfrente criaturas em combates por turnos.",151,288,23,TEXTO);
     for(int i=0;i<numBotoes();i++) {
         Rectangle r=botaoDoMenu(i);
         bool hover=CheckCollisionPointRec(mouseVirtual(),r);
@@ -296,6 +297,7 @@ static int executar(int opcao) {
         if(temSave && !confirmarNovoJogo()) return -1;
         return MENU_NOVO_JOGO;
     }
+    if(opcao==MULTIPLAYER) return MENU_MULTIPLAYER;
     if(opcao==SAIR) return MENU_SAIR;
     if(opcao==COMO_JOGAR) mostrarPagina("COMO JOGAR", textoComoJogar());
     if(opcao==ITENS) mostrarPagina("ITENS", textoDosItens());

@@ -68,3 +68,6 @@ void definirRedesenho(std::function<void()> funcao);
 void registrarOpcao(Rectangle retangulo, int indice, int cursor);
 void limparOpcoes();
 void registrarAtalho(Rectangle retangulo, int tecla);
+
+// Posição contínua do herói (em casas, com centro inteiro).
+void definirPosicaoLivre(float x, float y, int andar);
