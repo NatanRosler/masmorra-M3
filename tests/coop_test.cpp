@@ -312,6 +312,56 @@ int main() {
     w.atualizar(.05f);
     assert(w.andar == andar + 1);
     testesDeAcao();
+    // v1.31: busca de salas e o IP digitado.
+    {
+        uint32_t ip = 0;
+        assert(CoopRede::textoParaIp("26.117.96.64", ip) && ip == ((26u << 24) | (117u << 16) | (96u << 8) | 64u));
+        assert(CoopRede::ipParaTexto(ip) == "26.117.96.64");
+        assert(!CoopRede::textoParaIp("261179664", ip) && !CoopRede::textoParaIp("26.117.96", ip) &&
+               !CoopRede::textoParaIp("26.117.96.300", ip) && !CoopRede::textoParaIp("26..96.64", ip));
+        assert(lerPedidoDeSala(pedidoDeSala()));
+        Mundo& sala = mundoVazio(AGUA);
+        InfoDaSala info;
+        assert(lerRespostaDeSala(respostaDeSala(sala, "LAPTOP-ADRIANA"), info));
+        assert(info.nome == "LAPTOP-ADRIANA" && info.jogadores == 1 && info.elemento == AGUA && info.versaoCerta &&
+               !info.comecou);
+        // Sala de espera: o snapshot leva "comecou" e a resposta da busca também.
+        {
+            Mundo copia;
+            int quem = -1;
+            assert(lerSnapshot(snapshot(sala, 0), copia, quem) && !copia.comecou);
+            sala.comecar();
+            assert(lerSnapshot(snapshot(sala, 0), copia, quem) && copia.comecou && copia.p[0].invul > 0);
+            assert(lerRespostaDeSala(respostaDeSala(sala, "A"), info) && info.comecou);
+        }
+        auto outra = respostaDeSala(sala, "X");
+        outra[11] ^= 1;   // muda a versão do protocolo
+        assert(lerRespostaDeSala(outra, info) && !info.versaoCerta);
+        // Pergunta e resposta de verdade pela rede (no mesmo computador).
+        CoopRede::Sistema sis;
+        CoopRede::Sock hostUdp = CoopRede::udpAbrir(CoopRede::PORTA_BUSCA), quemProcura = CoopRede::udpAbrir(0);
+        assert(hostUdp != CoopRede::invalido && quemProcura != CoopRede::invalido);
+        assert(CoopRede::udpEnviar(quemProcura, 0x7F000001u, CoopRede::PORTA_BUSCA, pedidoDeSala()));
+        std::vector<uint8_t> pac;
+        uint32_t de = 0;
+        int porta = 0;
+        bool chegou = false;
+        for (int i = 0; i < 200 && !chegou; i++) {
+            chegou = CoopRede::udpReceber(hostUdp, pac, de, porta);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(chegou && lerPedidoDeSala(pac));
+        assert(CoopRede::udpEnviar(hostUdp, de, porta, respostaDeSala(sala, "TESTE")));
+        chegou = false;
+        for (int i = 0; i < 200 && !chegou; i++) {
+            chegou = CoopRede::udpReceber(quemProcura, pac, de, porta);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(chegou && lerRespostaDeSala(pac, info) && info.nome == "TESTE" && de == 0x7F000001u);
+        assert(!CoopRede::enderecosDaBusca().empty());
+        CoopRede::fechar(hostUdp);
+        CoopRede::fechar(quemProcura);
+    }
     // Real TCP loopback, including a full snapshot.
     CoopRede::Sistema sistema;
     assert(sistema.ok);
@@ -357,4 +407,5 @@ int main() {
                  "combat, team stairs, TCP, disconnect\n";
     std::cout << "OK (v1.29): areas, golpes sem alvo, projeteis, parede, elemento, eficacia, aviso "
                  "dos monstros, rolamento, aprender golpes\n";
+    std::cout << "OK (v1.31): IP digitado, busca de salas (mensagens e UDP de verdade)\n";
 }

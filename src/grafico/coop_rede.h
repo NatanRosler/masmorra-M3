@@ -27,6 +27,7 @@ using Sock = int;
 constexpr Sock invalido = -1;
 #endif
 constexpr int PORTA_TCP = 27855,   // porta que o host abre
+    PORTA_BUSCA = 27856,           // v1.31: porta UDP onde o host responde "tem sala aqui"
     LIMITE = 32768;                // tamanho máximo de uma mensagem (bytes)
 
 // Liga a rede ao criar e desliga ao destruir (o Windows exige WSAStartup).
@@ -85,4 +86,24 @@ struct Canal {
     bool bomba();
     bool receber(std::vector<uint8_t>& b);
 };
+
+// ---- v1.31: busca de salas na rede (UDP) ---------------------------------------
+// Quem quer entrar manda uma pergunta por "broadcast" (para todos os
+// computadores da rede de casa e da rede do Radmin VPN de uma vez); cada host
+// responde direto para quem perguntou, com o nome do computador e a sala.
+// Assim ninguém precisa digitar IP. Mensagens pequenas, num pacote só.
+Sock udpAbrir(int porta);   // porta 0 = qualquer uma (quem procura)
+bool udpEnviar(Sock s, uint32_t ip, int porta, const std::vector<uint8_t>& b);
+// Lê um pacote, se chegou algum; "ip" e "porta" recebem quem mandou.
+bool udpReceber(Sock s, std::vector<uint8_t>& b, uint32_t& ip, int& porta);
+// Para onde mandar a pergunta: 255.255.255.255, o broadcast de cada rede do
+// computador (ex.: 192.168.0.255 e 26.255.255.255 do Radmin) e 127.0.0.1
+// (para testar com duas janelas no mesmo computador).
+std::vector<uint32_t> enderecosDaBusca();
+// Os IPs deste computador (sem o 127.0.0.1), para mostrar na sala de espera.
+std::vector<uint32_t> meusEnderecos();
+std::string nomeDoComputador();
+std::string ipParaTexto(uint32_t ip);
+// "26.117.96.64" -> número (false se não for um IP com 4 partes).
+bool textoParaIp(const std::string& s, uint32_t& ip);
 } // namespace CoopRede

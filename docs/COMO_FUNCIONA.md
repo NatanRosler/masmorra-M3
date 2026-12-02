@@ -1472,3 +1472,25 @@ primeiros instantes, a área do golpe também aparece bem clara por baixo.
 O `compilar_windows.bat` também mudou: sem o compilador, ele mostra onde
 baixar o jogo pronto (página de Releases) e, se o Windows tiver o `winget`,
 oferece instalar o compilador ali mesmo e continua a compilação.
+
+## Salas na rede e sala de espera (v1.31)
+
+- **Busca de salas sem digitar IP** (`coop_rede.h/.cpp`, UDP na porta 27856):
+  enquanto o menu MULTIPLAYER está aberto, o jogo manda a cada 1,5 s uma
+  pergunta ("tem sala aqui?") por broadcast: para 255.255.255.255, para o
+  broadcast de cada rede do computador (a de casa, como 192.168.0.255, e a do
+  Radmin VPN, 26.255.255.255) e para 127.0.0.1. Cada host responde direto para
+  quem perguntou com o nome do computador, quantos jogam, o andar, o elemento
+  do host, se a partida já começou e a versão do protocolo
+  (`pedidoDeSala`/`respostaDeSala`). A lista mostra uma linha por computador e
+  some com quem parar de responder por 4,5 s. Salas de outra versão aparecem
+  em cinza.
+- **Campo de IP de reserva:** a vírgula (o ponto do teclado numérico no ABNT2)
+  vira ponto, Ctrl+V cola, e um IP incompleto mostra um aviso claro
+  (`textoParaIp`).
+- **Sala de espera:** `Mundo::comecou` vai no snapshot. Enquanto é false, o
+  host não roda a simulação e todos veem a sala de espera (4 vagas com a cor,
+  o elemento e o golpe inicial de cada um). O host só consegue clicar em
+  PRONTO com 2 jogadores ou mais; aí `Mundo::comecar()` começa a partida para
+  todos, com os heróis invencíveis por 3 s. Quem cair no meio da partida ainda
+  pode voltar (a lista mostra "em andamento").

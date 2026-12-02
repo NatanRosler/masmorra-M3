@@ -487,6 +487,70 @@ void desenhar(const Mundo& w, int id, Visual& v, bool host) {
             108, 19, APAGADO);
     terminarQuadro();
 }
+// ---- Sala de espera (v1.31) ---------------------------------------------------
+// Antes de começar: as 4 vagas com quem já entrou (cor, elemento e golpe
+// inicial), e o botão PRONTO do host, que só acende com 2 jogadores ou mais.
+// Devolve 1 se o host clicou PRONTO, -1 se o jogador quer sair, 0 se nada.
+int salaDeEspera(const Mundo& w, int id, bool host, const std::string& nomeDaSala,
+                 const std::vector<uint32_t>& ips) {
+    double agora = GetTime();
+    iniciarQuadro();
+    fundoEstrelado();
+    textoCentro("SALA DE ESPERA", 720, 58, 44, OURO);
+    textoCentro(nomeDaSala, 720, 112, 22, CIANO);
+    int n = w.ativos();
+    for (int i = 0; i < MAXP; i++) {
+        Rectangle r{90 + i * 320.0f, 170, 300, 300};
+        auto& a = w.p[i];
+        painel(r, a.ativo ? PAINEL2 : PAINEL, a.ativo ? cores[i] : Color{55, 66, 86, 255});
+        texto("P" + std::to_string(i + 1), r.x + 16, r.y + 12, 24, cores[i]);
+        if (i == 0) texto("HOST", r.x + r.width - 70, r.y + 16, 17, OURO);
+        if (i == id) texto("VOCE", r.x + r.width - (i == 0 ? 130 : 70), r.y + 16, 17, CIANO);
+        if (!a.ativo) {
+            int pontos = (int)(agora * 2 + i) % 4;
+            textoCentro("esperando" + std::string(pontos, '.'), r.x + r.width / 2, r.y + 140, 21, APAGADO);
+            continue;
+        }
+        definirCorDoHeroi(cores[i]);
+        float pulo = std::sin((float)agora * 3 + i) * 3;
+        sprite(HEROI.data(), r.x + r.width / 2 - 48, r.y + 52 + pulo, 6.0f);
+        Color corEl = corDoElemento(a.elemento);
+        iconeDoElemento(a.elemento, r.x + 22, r.y + 216, 3.0f);
+        texto(NOMES_DOS_ELEMENTOS[a.elemento], r.x + 56, r.y + 216, 24, corEl);
+        textoQueCabe(std::string("Golpe inicial: ") + GOLPES[golpeInicialDoElemento((Elemento)a.elemento)].nome,
+                     r.x + 22, r.y + 256, 16, r.width - 40, TEXTO);
+    }
+    textoCentro(std::to_string(n) + "/4 jogadores na sala", 720, 498, 24, TEXTO);
+    // Como os outros entram.
+    std::string comoEntrar = "Os outros entram em MULTIPLAYER > SALAS NA REDE (mesma rede ou Radmin VPN).";
+    textoCentro(comoEntrar, 720, 540, 18, APAGADO);
+    if (host && !ips.empty()) {
+        std::string lista;
+        for (size_t k = 0; k < ips.size() && k < 3; k++)
+            lista += (k ? "   ou   " : "") + ipParaTexto(ips[k]);
+        textoCentro("Se a sala nao aparecer para eles, o IP deste computador: " + lista, 720, 568, 18, APAGADO);
+    }
+    int r = 0;
+    if (host) {
+        bool podeComecar = n >= 2;
+        Rectangle pronto{520, 620, 400, 66};
+        bool sobre = podeComecar && mouseSobre(pronto);
+        painel(pronto, sobre ? Color{60, 120, 80, 255} : (podeComecar ? Color{40, 90, 60, 255} : PAINEL),
+               podeComecar ? Color{120, 230, 140, 255} : Color{55, 66, 86, 255});
+        textoCentro("PRONTO", 720, 637, 30, podeComecar ? Color{180, 255, 190, 255} : APAGADO);
+        if (!podeComecar) textoCentro("precisa de pelo menos 2 jogadores", 720, 696, 17, APAGADO);
+        else textoCentro("clique (ou Enter) para comecar para todos", 720, 696, 17, APAGADO);
+        if (podeComecar && ((sobre && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) || IsKeyPressed(KEY_ENTER) ||
+                            IsKeyPressed(KEY_KP_ENTER)))
+            r = 1;
+    } else {
+        int pontos = (int)(agora * 2) % 4;
+        textoCentro("Esperando o host clicar em PRONTO" + std::string(pontos, '.'), 720, 640, 26, CIANO);
+    }
+    if (botao({560, 740, 320, 56}, host ? "FECHAR A SALA" : "SAIR DA SALA")) r = -1;
+    terminarQuadro();
+    return r;
+}
 // Caixa de erro com um botão VOLTAR.
 void aviso(const std::string& msg) {
     while (!WindowShouldClose()) {
@@ -515,9 +579,20 @@ void host() {
     static Visual v;
     v = Visual{};
     double snapshotEm = 0;
+    // v1.31: responde a quem procura salas na rede (a lista do menu).
+    Sock busca = udpAbrir(PORTA_BUSCA);
+    std::string nome = nomeDoComputador();
+    std::vector<uint32_t> ips = meusEnderecos();
     while (!WindowShouldClose() && !IsKeyPressed(KEY_ESCAPE)) {
         double agora = GetTime();
         float dt = std::min(GetFrameTime(), .05f);
+        {
+            std::vector<uint8_t> b;
+            uint32_t ipDe = 0;
+            int portaDe = 0;
+            for (int k = 0; k < 16 && udpReceber(busca, b, ipDe, portaDe); k++)
+                if (lerPedidoDeSala(b)) udpEnviar(busca, ipDe, portaDe, respostaDeSala(w, nome));
+        }
         for (int i = 1; i < 4; i++) {
             auto& c = canais[i];
             // Vaga livre: tenta aceitar um novo jogador.
@@ -558,22 +633,38 @@ void host() {
             Sock extra = aceitar(listener);
             if (extra != invalido) fechar(extra);
         }
-        w.p[0].entrada = entrada();
-        w.atualizar(dt);
+        // Sala de espera: ninguém se mexe até o host clicar PRONTO.
+        int escolha = 0;
+        if (w.comecou) {
+            w.p[0].entrada = entrada();
+            w.atualizar(dt);
+        }
         if (agora >= snapshotEm) {
             snapshotEm = agora + .05;
             for (int i = 1; i < 4; i++)
                 if (canais[i].vivo() && w.p[i].ativo) canais[i].enviar(snapshot(w, i));
         }
-        v.atualizar(w, 0, true, dt);
-        desenhar(w, 0, v, true);
+        if (w.comecou) {
+            v.atualizar(w, 0, true, dt);
+            desenhar(w, 0, v, true);
+        } else {
+            escolha = salaDeEspera(w, 0, true, "Sala de " + nome, ips);
+            if (escolha < 0) break;
+            if (escolha > 0) w.comecar();
+        }
     }
+    fechar(busca);
     fechar(listener);
 }
 // ---- CLIENTE ----------------------------------------------------------------
 // Conecta, manda as teclas e desenha o que o host mandar. Não simula nada:
 // tudo que aparece na tela veio do host.
-void cliente(const std::string& ip) {
+void cliente(const std::string& ip, const std::string& nomeDaSala) {
+    uint32_t numero = 0;
+    if (!textoParaIp(ip, numero)) {
+        aviso("IP incompleto: use 4 numeros separados por ponto (ex.: 26.117.96.64).");
+        return;
+    }
     Canal c;
     bool pronto = false;
     c.s = conectar(ip, pronto);
@@ -621,7 +712,9 @@ void cliente(const std::string& ip) {
             erro = "Tempo de conexao esgotado. Confira IP e firewall.";
             break;
         }
-        if (id >= 0) {
+        if (id >= 0 && !w.comecou) {
+            if (salaDeEspera(w, id, false, nomeDaSala, {}) < 0) break;
+        } else if (id >= 0) {
             v.atualizar(w, id, false, std::min(GetFrameTime(), .05f));
             desenhar(w, id, v, false);
         } else {
@@ -635,7 +728,10 @@ void cliente(const std::string& ip) {
 }
 } // namespace
 
-// Menu da sala: o elemento do herói, criar (host), digitar o IP e entrar, ou voltar.
+// ---- Menu da sala ---------------------------------------------------------------
+// O elemento do herói, CRIAR SALA, a lista das salas achadas na rede (v1.31:
+// clique para entrar) e, de reserva, o IP digitado. Enquanto o menu está
+// aberto, o jogo pergunta pela rede a cada 1,5 s quem tem sala aberta.
 void mostrarMultiplayer() {
     CoopRede::Sistema rede;
     if (!rede.ok) {
@@ -643,54 +739,146 @@ void mostrarMultiplayer() {
         return;
     }
     int dificuldade = nivelDaDificuldade();
-    std::string ip = "127.0.0.1";
+    static std::string ip;   // o último IP digitado (vale até fechar o jogo)
     bool editar = false;
+    std::vector<InfoDaSala> salas;
+    Sock busca = udpAbrir(0);
+    double perguntarEm = 0;
     while (!WindowShouldClose()) {
+        double agora = GetTime();
+        // Pergunta pela rede e junta as respostas (some quem parou de responder).
+        if (agora >= perguntarEm) {
+            perguntarEm = agora + 1.5;
+            for (uint32_t destino : enderecosDaBusca())
+                udpEnviar(busca, destino, PORTA_BUSCA, pedidoDeSala());
+        }
+        {
+            std::vector<uint8_t> b;
+            uint32_t ipDe = 0;
+            int portaDe = 0;
+            InfoDaSala s;
+            for (int k = 0; k < 32 && udpReceber(busca, b, ipDe, portaDe); k++) {
+                if (!lerRespostaDeSala(b, s)) continue;
+                s.ip = ipDe;
+                s.vistaEm = agora;
+                // A mesma sala pode responder por mais de uma rede (ex.: 127.0.0.1
+                // e o IP do Radmin): fica uma linha por computador, preferindo o
+                // IP que não é o 127.0.0.1.
+                bool achou = false;
+                for (auto& x : salas)
+                    if (x.nome == s.nome) {
+                        achou = true;
+                        uint32_t ipAntigo = x.ip;
+                        x = s;
+                        if ((s.ip >> 24) == 127 && (ipAntigo >> 24) != 127) x.ip = ipAntigo;
+                    }
+                if (!achou) salas.push_back(s);
+            }
+            salas.erase(std::remove_if(salas.begin(), salas.end(),
+                                       [&](const InfoDaSala& x) { return agora - x.vistaEm > 4.5; }),
+                        salas.end());
+        }
         iniciarQuadro();
         fundoEstrelado();
-        textoCentro("MASMORRA COOPERATIVA", 720, 80, 46, OURO);
-        painel({325, 160, 790, 640});
-        textoCentro("Ate 4 jogadores | Rede local / IP", 720, 188, 28, CIANO);
+        textoCentro("MASMORRA COOPERATIVA", 720, 62, 46, OURO);
+        painel({325, 135, 790, 700});
+        textoCentro("Ate 4 jogadores | mesma rede (casa ou Radmin VPN)", 720, 158, 24, CIANO);
         // Elemento: < ícone Nome > e o golpe inicial.
-        textoCentro("Seu elemento", 720, 236, 20, APAGADO);
-        Rectangle esq{420, 262, 56, 64}, dir{964, 262, 56, 64};
+        textoCentro("Seu elemento", 720, 196, 18, APAGADO);
+        Rectangle esq{420, 220, 56, 64}, dir{964, 220, 56, 64};
         bool clicouEsq = botao(esq, "<"), clicouDir = botao(dir, ">");
         Color corEl = corDoElemento(elementoEscolhido);
-        painel({486, 262, 468, 64}, PAINEL2, corEl);
-        iconeDoElemento(elementoEscolhido, 506, 272, 5.0f);
-        texto(NOMES_DOS_ELEMENTOS[elementoEscolhido], 570, 268, 28, corEl);
+        painel({486, 220, 468, 64}, PAINEL2, corEl);
+        iconeDoElemento(elementoEscolhido, 506, 230, 5.0f);
+        texto(NOMES_DOS_ELEMENTOS[elementoEscolhido], 570, 226, 28, corEl);
         texto(std::string("Golpe inicial: ") +
                   GOLPES[golpeInicialDoElemento((Elemento)elementoEscolhido)].nome,
-              570, 300, 17, TEXTO);
+              570, 258, 17, TEXTO);
         if (clicouEsq || (!editar && IsKeyPressed(KEY_LEFT)))
             elementoEscolhido = (elementoEscolhido + NUM_ELEMENTOS - 1) % NUM_ELEMENTOS;
         if (clicouDir || (!editar && IsKeyPressed(KEY_RIGHT)))
             elementoEscolhido = (elementoEscolhido + 1) % NUM_ELEMENTOS;
-        bool criar = botao({500, 360, 440, 60}, "CRIAR SALA (HOST)");
-        textoCentro("IP do computador que criou a sala:", 720, 452, 23, TEXTO);
-        Rectangle campo{500, 490, 440, 56};
+        bool criar = botao({500, 306, 440, 58}, "CRIAR SALA (HOST)");
+        // Salas achadas na rede: clique para entrar.
+        DrawLineEx({365, 386}, {1075, 386}, 1.6f, {74, 93, 113, 180});
+        texto("SALAS NA REDE", 365, 400, 16, OURO);
+        std::string entrarEm, nomeDaSala;
+        const int MAX_LINHAS = 4;
+        for (int i = 0; i < (int)salas.size() && i < MAX_LINHAS; i++) {
+            auto& s = salas[i];
+            Rectangle r{365, 426.0f + i * 56, 710, 50};
+            bool sobre = mouseSobre(r) && s.versaoCerta;
+            painel(r, sobre ? PAINEL2 : PAINEL, sobre ? CIANO : Color{65, 88, 113, 255});
+            iconeDoElemento(s.elemento, r.x + 14, r.y + 11, 3.0f);
+            texto("Sala de " + s.nome, r.x + 52, r.y + 6, 21, s.versaoCerta ? TEXTO : APAGADO);
+            std::string detalhe = s.versaoCerta
+                                      ? std::to_string(s.jogadores) + "/4 jogadores  |  " +
+                                            (s.comecou ? "em andamento, andar " + std::to_string(s.andar)
+                                                       : std::string("na sala de espera")) +
+                                            "  |  " + ipParaTexto(s.ip)
+                                      : std::string("versao diferente do jogo: atualize os dois para a mesma");
+            texto(detalhe, r.x + 52, r.y + 29, 15, s.versaoCerta ? APAGADO : PERIGO);
+            if (s.versaoCerta && s.jogadores < MAXP)
+                texto("ENTRAR >", r.x + r.width - 104, r.y + 15, 19, sobre ? CIANO : OURO);
+            else if (s.versaoCerta)
+                texto("CHEIA", r.x + r.width - 80, r.y + 15, 19, PERIGO);
+            if (sobre && s.jogadores < MAXP && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                entrarEm = ipParaTexto(s.ip);
+                nomeDaSala = "Sala de " + s.nome;
+            }
+        }
+        if (salas.empty()) {
+            int pontos = (int)(agora * 2) % 4;
+            textoCentro("Procurando salas" + std::string(pontos, '.'), 720, 448, 21, TEXTO);
+            textoCentro("Quem vai jogar precisa estar na mesma rede (Wi-Fi da casa ou rede do Radmin VPN).",
+                        720, 480, 16, APAGADO);
+        }
+        // Reserva: entrar digitando o IP.
+        DrawLineEx({365, 662}, {1075, 662}, 1.6f, {74, 93, 113, 180});
+        texto("Nao achou a sala? Digite o IP de quem criou:", 365, 674, 16, APAGADO);
+        Rectangle campo{365, 698, 470, 50};
         painel(campo, PAINEL2, editar ? CIANO : APAGADO);
-        textoCentro(ip, 720, 503, 27, TEXTO);
+        textoCentro(ip.empty() && !editar ? "ex.: 26.117.96.64" : ip + (editar && std::fmod(agora, 1.0) < .5 ? "|" : ""),
+                    campo.x + campo.width / 2, campo.y + 11, 25, ip.empty() && !editar ? APAGADO : TEXTO);
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) editar = mouseSobre(campo);
-        bool entrar = botao({500, 575, 440, 60}, "ENTRAR NA SALA");
-        bool voltar = botao({500, 675, 440, 60}, "VOLTAR");
+        bool entrar = botao({850, 698, 225, 50}, "ENTRAR");
+        bool voltar = botao({560, 768, 320, 52}, "VOLTAR");
         terminarQuadro();
-        if (voltar || IsKeyPressed(KEY_ESCAPE)) break;
+        if (voltar || (IsKeyPressed(KEY_ESCAPE) && !editar)) break;
+        if (IsKeyPressed(KEY_ESCAPE)) editar = false;
         if (editar) {
+            // Vírgula (o ponto do teclado numérico no ABNT2) vira ponto.
             int ch;
-            while ((ch = GetCharPressed()) > 0)
+            while ((ch = GetCharPressed()) > 0) {
+                if (ch == ',') ch = '.';
                 if (((ch >= '0' && ch <= '9') || ch == '.') && ip.size() < 15) ip += (char)ch;
-            if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_A)) ip.clear();
-            if (IsKeyPressed(KEY_BACKSPACE) && !ip.empty()) ip.pop_back();
-            if (IsKeyPressed(KEY_ENTER)) entrar = true;
+            }
+            bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+            if (ctrl && IsKeyPressed(KEY_A)) ip.clear();
+            if (ctrl && IsKeyPressed(KEY_V)) {   // colar (do Radmin: "Copiar endereço IP")
+                const char* colado = GetClipboardText();
+                std::string limpo;
+                for (const char* c = colado ? colado : ""; *c && limpo.size() < 15; c++)
+                    if ((*c >= '0' && *c <= '9') || *c == '.' || *c == ',') limpo += (*c == ',') ? '.' : *c;
+                if (!limpo.empty()) ip = limpo;
+            }
+            if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && !ip.empty()) ip.pop_back();
+            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) entrar = true;
         } else
             while (GetCharPressed() > 0) {}
         if (criar)
             host();
+        else if (!entrarEm.empty())
+            cliente(entrarEm, nomeDaSala);
         else if (entrar)
-            cliente(ip);
+            cliente(ip, "Sala em " + ip);
+        if (criar || !entrarEm.empty() || entrar) {
+            salas.clear();
+            perguntarEm = 0;
+        }
         definirDificuldade(dificuldade);
     }
+    fechar(busca);
     // O coop pinta o herói com a cor de cada jogador; o menu principal volta
     // a mostrar o herói com a cor padrão.
     definirCorDoHeroi({95, 170, 202, 255});

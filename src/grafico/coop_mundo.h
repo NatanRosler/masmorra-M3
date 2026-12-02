@@ -24,7 +24,7 @@
 #include <algorithm>
 namespace Coop {
 constexpr int MAXP = 4,             // jogadores na sala
-    PROTOCOLO = 20261203,           // muda se o formato das mensagens mudar
+    PROTOCOLO = 20261204,           // muda se o formato das mensagens mudar
     MAX_PROJETEIS = 48,             // projéteis voando ao mesmo tempo
     MAX_EVENTOS = 48;               // golpes e danos recentes (para as animações)
 
@@ -127,6 +127,7 @@ struct Mundo {
     Mapa mapa{};
     int andar = 1, sx = 1, sy = 1, ex = 1, ey = 1, n = 1,
         estado = 0; // 0 jogando, 1 vitoria, 2 derrota
+    bool comecou = false;   // v1.31: false = sala de espera (o host ainda não clicou PRONTO)
     std::array<Heroi, MAXP> p{};
     std::array<Inimigo, MAX_MONSTROS> m{};
     std::array<Drop, MAX_ITENS_NO_CHAO + MAX_MONSTROS> itens{};
@@ -312,10 +313,21 @@ struct Mundo {
         sorte = seed | 1;
         andar = 1;
         estado = 0;
+        comecou = false;
         p = {};
         p[0].ativo = true;
         gerar();
         entrar(0, elementoDoHost);
+    }
+    // v1.31: o host clicou PRONTO: a partida começa para todos, com os heróis
+    // invencíveis por 3 s (como ao chegar num andar).
+    void comecar() {
+        comecou = true;
+        for (auto& h : p)
+            if (h.ativo) {
+                h.invul = 3;
+                h.entrada = {};
+            }
     }
     // Monstro derrotado deixa ouro (e, a cada 3, uma poção).
     void derrubar(const Inimigo& e) {
@@ -890,6 +902,7 @@ inline std::vector<uint8_t> snapshot(const Mundo& w, int id) {
     put(w.ey);
     put(w.n);
     put(w.estado);
+    put(w.comecou);
     put(w.ultimoEvento);
     for (auto& l : w.mapa.celulas)
         for (auto t : l)
@@ -990,6 +1003,7 @@ inline bool lerSnapshot(const std::vector<uint8_t>& b, Mundo& w, int& id) {
     v.ey = r.ler();
     v.n = r.ler();
     v.estado = r.ler();
+    v.comecou = r.ler() != 0;
     v.ultimoEvento = r.ler();
     if (who < 0 || who >= MAXP || v.andar < 1 || v.andar > NUM_ANDARES || v.n < 1 || v.n > 4 ||
         v.estado < 0 || v.estado > 2 || !dentroDoMapa(v.sx, v.sy) || !dentroDoMapa(v.ex, v.ey))
@@ -1092,6 +1106,61 @@ inline bool lerSnapshot(const std::vector<uint8_t>& b, Mundo& w, int& id) {
     if (!r.fim() || !v.p[who].ativo) return false;
     w = v;
     id = who;
+    return true;
+}
+// ---- v1.31: busca de salas (UDP) ------------------------------------------------
+// Pergunta (tipo 3): "tem sala aqui?". Resposta (tipo 4): o nome do computador
+// do host, quantos jogam, o andar, o elemento do host e se a partida acabou.
+// O número mágico "MASS" evita confundir com pacotes de outros programas; a
+// resposta leva a versão do protocolo para a lista avisar "versão diferente".
+constexpr int MAGICO_DA_BUSCA = 0x4D415353;
+struct InfoDaSala {
+    uint32_t ip = 0;
+    std::string nome;
+    int jogadores = 1, andar = 1, elemento = 0, estado = 0;
+    bool versaoCerta = true, comecou = false;
+    double vistaEm = 0;   // quando chegou a última resposta (some da lista se parar)
+};
+inline std::vector<uint8_t> pedidoDeSala() {
+    std::vector<uint8_t> b;
+    for (int v : {MAGICO_DA_BUSCA, 3, PROTOCOLO})
+        CoopRede::put(b, v);
+    return b;
+}
+inline bool lerPedidoDeSala(const std::vector<uint8_t>& b) {
+    CoopRede::Leitor r{b};
+    return r.ler() == MAGICO_DA_BUSCA && r.ler() == 3 && (r.ler(), r.fim());
+}
+inline std::vector<uint8_t> respostaDeSala(const Mundo& w, const std::string& nome) {
+    std::vector<uint8_t> b;
+    for (int v : {MAGICO_DA_BUSCA, 4, PROTOCOLO, w.ativos(), w.andar, w.p[0].elemento, w.estado,
+                  (int)w.comecou, (int)std::min<size_t>(nome.size(), 24)})
+        CoopRede::put(b, v);
+    for (size_t i = 0; i < nome.size() && i < 24; i++)
+        CoopRede::put(b, (unsigned char)nome[i]);
+    return b;
+}
+inline bool lerRespostaDeSala(const std::vector<uint8_t>& b, InfoDaSala& s) {
+    CoopRede::Leitor r{b};
+    if (r.ler() != MAGICO_DA_BUSCA || r.ler() != 4) return false;
+    InfoDaSala v;
+    v.versaoCerta = r.ler() == PROTOCOLO;
+    v.jogadores = r.ler();
+    v.andar = r.ler();
+    v.elemento = r.ler();
+    v.estado = r.ler();
+    v.comecou = r.ler() != 0;
+    int tam = r.ler();
+    if (!r.ok || tam < 0 || tam > 24 || v.jogadores < 0 || v.jogadores > MAXP || v.elemento < 0 ||
+        v.elemento >= NUM_ELEMENTOS)
+        return false;
+    for (int i = 0; i < tam; i++) {
+        int c = r.ler();
+        if (c < 32 || c > 126) c = '?';
+        v.nome += (char)c;
+    }
+    if (!r.fim()) return false;
+    s = v;
     return true;
 }
 // Comando (cliente -> host, tipo 1): só as teclas e o elemento escolhido. O

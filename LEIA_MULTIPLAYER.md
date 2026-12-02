@@ -4,11 +4,12 @@
 
 1. Extraia o ZIP inteiro. Cada jogador deve usar a mesma versão.
 2. Execute `compilar_windows.bat`. A biblioteca Raylib já está no projeto. O compilador MinGW-w64 utilizado anteriormente continua sendo necessário.
-3. Abra o `masmorra.exe` e escolha **MULTIPLAYER** no menu principal.
-4. Um jogador clica em **CRIAR SALA (HOST)**. No Windows, se solicitado pelo firewall, permita o acesso apenas em redes privadas de confiança.
-5. No computador do host, abra o CMD e execute `ipconfig`. Informe aos amigos o endereço IPv4 do adaptador da rede utilizada (Wi-Fi ou Ethernet, não o gateway).
-6. Os demais escolhem **MULTIPLAYER**, clicam no campo de IP, apagam o valor inicial e digitam o IP do host, e clicam em **ENTRAR NA SALA**. A porta TCP é 27855. O número máximo é quatro, incluindo o host.
-7. Para testar no mesmo computador, abra duas instâncias do executável. Uma cria a sala; a outra usa `127.0.0.1`. Alterne entre as janelas para controlar cada personagem.
+3. Abra o `masmorra.exe`, escolha **MULTIPLAYER** no menu principal e escolha o elemento do herói (setas ou os botões < >).
+4. Um jogador clica em **CRIAR SALA (HOST)** e vai para a **sala de espera** (v1.31). No Windows, se o firewall perguntar, permita o acesso. Com o **Radmin VPN**, marque também redes **Públicas** (o Radmin costuma entrar como rede pública): se já respondeu antes, libere o `masmorra.exe` em "Permitir um aplicativo pelo Firewall do Windows".
+5. Os outros escolhem **MULTIPLAYER** e a sala aparece sozinha em **SALAS NA REDE** ("Sala de NOME-DO-COMPUTADOR"): é só clicar nela. O jogo procura as salas da rede de casa e da rede do Radmin VPN; ninguém precisa digitar IP. Para ninguém de fora entrar, usem uma rede do Radmin com senha.
+6. Se a sala não aparecer, digite no campo de baixo o IP mostrado na sala de espera do host (o do Radmin começa com 26.). Vírgula vira ponto e Ctrl+V cola o IP (no Radmin: botão direito no computador → Copiar endereço IP).
+7. Na sala de espera aparecem as 4 vagas, com a cor e o elemento de cada um. Com pelo menos **2 jogadores**, o host clica em **PRONTO** (ou Enter) e a partida começa para todos.
+8. Para testar no mesmo computador, abra duas instâncias do executável: uma cria a sala e a outra a encontra na lista (ou usa `127.0.0.1`).
 
 A conexão foi projetada para rede local confiável. Redes distintas podem requerer uma VPN privada que permita conexão por IP; não há matchmaking, servidor central, autenticação, criptografia ou travessia automática de NAT. Não exponha a porta diretamente à internet. Se o host encerrar a sala, os clientes voltam ao menu após a mensagem de desconexão. Entrar novamente cria um personagem novo, sem recuperar o inventário anterior.
 
