@@ -1,0 +1,20 @@
+MASMORRA - MOVIMENTO LIVRE (VERSAO GRAFICA)
+
+1. Extraia o ZIP inteiro para uma pasta.
+2. Feche o jogo antigo e execute compilar_windows.bat na pasta extraida.
+3. Depois da compilacao, abra masmorra.exe (o script tambem abre o jogo).
+
+WASD, setas e teclado numerico: mantenha a tecla pressionada para andar.
+Combine W+A, W+D, S+A ou S+D para andar na diagonal. Ao soltar, o heroi
+para na posicao atual, inclusive entre os centros das casas.
+Shift continua sendo o modo furtivo. Paredes e quinas bloqueiam o movimento.
+As batalhas, armadilhas, itens e monstros continuam usando as celulas do mapa.
+A velocidade por segundo respeita o atributo de velocidade e o terreno.
+A versao de console permanece com o movimento original.
+
+O formato do save nao mudou. Para continuar uma partida antiga, copie
+save.dat da pasta antiga para a nova, com o jogo fechado. O save registra
+a casa do heroi, nao a fracao dentro dela.
+
+Arquivos de codigo modificados: src/grafico/main.cpp,
+src/grafico/tela_grafica.cpp e src/grafico/visual.h.

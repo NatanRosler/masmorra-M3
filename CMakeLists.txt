@@ -75,6 +75,8 @@ if(MASMORRA_GRAFICO)
 
     add_executable(masmorra ${FONTES_DA_LOGICA}
         src/grafico/main.cpp
+        src/grafico/coop.cpp
+        src/grafico/coop_rede.cpp
         src/grafico/tela_grafica.cpp
         src/grafico/terminal_raylib.cpp
         src/grafico/visual.cpp
@@ -95,7 +97,7 @@ if(MASMORRA_GRAFICO)
         if(MSVC)
             target_link_options(masmorra PRIVATE "/ENTRY:mainCRTStartup")
         endif()
-        target_link_libraries(masmorra PRIVATE winmm)
+        target_link_libraries(masmorra PRIVATE winmm ws2_32)
     endif()
 endif()
 
