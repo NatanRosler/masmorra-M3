@@ -20,6 +20,7 @@
 #include "chefes_sprites.h"
 #include "salas_sprites.h"
 #include "icones_elementos.h"
+#include "golpes_no_mapa.h"
 #include "dificuldade.h"
 #include "aleatorio.h"
 #include "efeitos.h"
@@ -222,29 +223,33 @@ void desenharArea(const Camera& c, int golpe, float x, float y, float dx, float 
         }
     }
 }
-// Desenha um golpe usado (o efeito dura ~0,35 s): a área na cor do elemento.
+// Desenha um golpe usado: a animação do golpe (golpes_no_mapa.cpp) e, nos
+// primeiros instantes, a área que ele acerta bem clarinha (para aprender o
+// alcance de cada golpe jogando).
 void desenharGolpe(const Camera& c, const Efeito& f, double agora) {
     const Evento& ev = f.ev;
     float t = (float)(agora - f.inicio);
-    if (t > .35f) return;
-    float alfa = 1 - t / .35f;
-    Color cor = corDoElemento(GOLPES[ev.golpe].elemento);
+    if (t > GolpesNoMapa::duracao(ev.golpe)) return;
     Acao::Alcance a = Acao::alcanceDoGolpe(ev.golpe);
-    if (a.area == Acao::A_PROJETIL) {   // o projétil voa sozinho: aqui só o "disparo"
-        Vector2 o = c.tela(ev.x + ev.dx * .4f, ev.y + ev.dy * .4f);
-        DrawCircleV(o, 12 * alfa + 4, Fade(cor, .6f * alfa));
-        return;
+    bool emSi = a.area == Acao::A_CIRCULO && a.raio <= 0;
+    if (!emSi && a.area != Acao::A_PROJETIL && t < .25f) {
+        Color cor = corDoElemento(GOLPES[ev.golpe].elemento);
+        cor.a = (unsigned char)(110 * (1 - t / .25f));
+        float alcanceLinha = std::hypot(ev.tx - ev.x, ev.ty - ev.y);
+        desenharArea(c, ev.golpe, ev.x, ev.y, ev.dx, ev.dy, ev.tx, ev.ty, alcanceLinha, cor, 0);
     }
-    if (a.area == Acao::A_CIRCULO && a.raio <= 0) {   // em si mesmo (escudo, cura...)
-        Vector2 o = c.tela(ev.x, ev.y);
-        DrawRing(o, 14 + t * 90, 18 + t * 90, 0, 360, 32, Fade(cor, alfa));
-        return;
-    }
-    float alcanceLinha = std::hypot(ev.tx - ev.x, ev.ty - ev.y);
-    Color forte = Fade(cor, alfa);
-    forte.a = (unsigned char)(255 * alfa);
-    desenharArea(c, ev.golpe, ev.x, ev.y, ev.dx, ev.dy, ev.tx, ev.ty, alcanceLinha, forte,
-                 std::min(1.0f, t / .12f));
+    GolpesNoMapa::desenharGolpe(ev.golpe, c.tela(ev.x, ev.y), ev.dx, ev.dy, c.tela(ev.tx, ev.ty), c.tile,
+                                t);
+}
+// O estouro onde um golpe acertou e, nos golpes que drenam, a vida voltando
+// para o herói que bateu.
+void desenharAcerto(const Camera& c, const Visual& v, const Efeito& f, double agora) {
+    const Evento& ev = f.ev;
+    if (ev.tipo != EV_DANO || ev.valor <= 0) return;
+    float t = (float)(agora - f.inicio);
+    GolpesNoMapa::desenharImpacto(ev.golpe, c.tela(ev.x, ev.y), c.tile, t);
+    if (GOLPES[ev.golpe].efeito == DRENAR && ev.quem >= 0 && ev.quem < 4)
+        GolpesNoMapa::desenharDreno(c.tela(ev.x, ev.y), c.tela(v.p[ev.quem].x, v.p[ev.quem].y), t);
 }
 // Números que sobem: dano, cura, "errou", "SUPER EFICAZ!", nível novo.
 void desenharNumero(const Camera& c, const Efeito& f, double agora) {
@@ -377,19 +382,18 @@ void desenhar(const Mundo& w, int id, Visual& v, bool host) {
         desenharArea(cam, e.golpeAtual, e.ax, e.ay, e.adx, e.ady, e.alvoX, e.alvoY, linha,
                      {235, 70, 60, 255}, f);
     }
-    // Golpes recém-usados.
+    // Golpes recém-usados (e os estouros onde acertaram).
     for (auto& f : v.efeitos)
         if (f.ev.tipo == EV_GOLPE) desenharGolpe(cam, f, agora);
-    // Projéteis.
+    for (auto& f : v.efeitos)
+        desenharAcerto(cam, v, f, agora);
+    // Projéteis (os dos monstros com um anel vermelho, para saber de quem é).
     for (int i = 0; i < MAX_PROJETEIS; i++) {
         if (!v.ta[i]) continue;
         auto& t = w.tiros[i];
         Vector2 o = cam.tela(v.t[i].x, v.t[i].y);
-        Color cor = corDoElemento(GOLPES[t.golpe].elemento);
-        DrawCircleV({o.x - t.dx * 10, o.y - t.dy * 10}, 6, Fade(cor, .35f));
-        DrawCircleV(o, 10, Fade(cor, .45f));
-        DrawCircleV(o, 6, cor);
-        if (t.doMonstro) DrawCircleLinesV(o, 10, {235, 70, 60, 255});
+        if (t.doMonstro) DrawCircleLinesV(o, 13, {235, 70, 60, 200});
+        GolpesNoMapa::desenharProjetil(t.golpe, o, t.dx, t.dy, cam.tile);
     }
     // Monstros (com o elemento ao lado da barra de vida).
     for (int i = 0; i < MAX_MONSTROS; i++) {

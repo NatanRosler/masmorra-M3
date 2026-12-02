@@ -1444,3 +1444,31 @@ elementos do jogo, em tempo real. O solo continua por turnos.
 - **Testes novos** em `tests/coop_test.cpp`: áreas, golpe sem alvo, projétil
   na parede, eficácia, elemento escolhido, aviso dos monstros, rolamento e
   golpes aprendidos.
+
+## Animações dos golpes no mapa (v1.30)
+
+`src/grafico/golpes_no_mapa.cpp` desenha cada golpe do multiplayer no formato
+da área que ele acerta (`acao.h`), para o desenho mostrar exatamente onde o
+golpe pega. A forma do golpe escolhe a animação e o elemento escolhe as cores
+(três tons por elemento: de fora, do meio e de dentro):
+
+| Forma | Animação |
+|---|---|
+| Corte | três riscos varrendo o leque (o veneno pinga da lâmina) |
+| Mordida | duas fileiras de dentes fechando na frente |
+| Impacto | onda de choque; a Investida deixa linhas de velocidade; o Terremoto racha o chão |
+| Projétil | bola de fogo com rastro, estilhaços de gelo, folhas ou espinhos girando, pedra girando, gota, ferrão; estouro onde acerta |
+| Coluna | chamas, pilares de gelo, água com respingos ou folhas subindo do chão |
+| Feixe | linha de energia até a parede (o Jato d'Água é ondulado; o Raio de Luz solta brilhos) |
+| Chicote | estica balançando e volta (vinha com folhas, língua rosa, água; a teia abre uma rede) |
+| Nuvem | pó ou gás se espalhando pelo cone |
+| Relâmpago | raio caindo do alto (a Tempestade solta três) |
+| Grito / Espiral | ondas de som saindo de quem gritou / anéis girando para a frente |
+| Em si mesmo | escudo hexagonal (com pedras ou cristais), cruzes verdes de cura, anéis do Foco, chamas do Grito de Guerra |
+
+Golpes que drenam mostram bolinhas de vida voltando para quem bateu. Nos
+primeiros instantes, a área do golpe também aparece bem clara por baixo.
+
+O `compilar_windows.bat` também mudou: sem o compilador, ele mostra onde
+baixar o jogo pronto (página de Releases) e, se o Windows tiver o `winget`,
+oferece instalar o compilador ali mesmo e continua a compilação.

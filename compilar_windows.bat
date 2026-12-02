@@ -30,6 +30,8 @@ if exist "build\masmorra.exe" del "build\masmorra.exe"
 if exist "build\masmorra_console.exe" del "build\masmorra_console.exe"
 
 REM ---- 1. procurar um MinGW-w64 instalado ----------------------------------
+set "JA_INSTALOU="
+:procurarCompilador
 set "MINGW="
 set "PACOTES=%LOCALAPPDATA%\Microsoft\WinGet\Packages"
 for /f "delims=" %%d in ('dir /b /ad "%PACOTES%\BrechtSanders.WinLibs*" 2^>nul') do if exist "%PACOTES%\%%d\mingw64\bin\g++.exe" set "MINGW=%PACOTES%\%%d\mingw64\bin"
@@ -96,11 +98,33 @@ pause
 exit /b 0
 
 :semCompilador
-echo ERRO: g++ nao encontrado. Instale o MinGW-w64 (so uma vez). No terminal:
+REM v1.30: quem so quer jogar nao precisa compilar; e, se o winget existir,
+REM o compilador pode ser instalado daqui mesmo.
+echo.
+echo  So quer JOGAR? Nao precisa compilar: baixe o masmorra-windows.zip pronto em
+echo      https://github.com/NatanRosler/masmorra-m3/releases/latest
+echo  extraia e abra o masmorra.exe.
+echo.
+echo  Para COMPILAR falta o compilador g++ (MinGW-w64). Ele e instalado uma vez so.
+if defined JA_INSTALOU goto semCompiladorManual
+where winget >nul 2>&1
+if errorlevel 1 goto semCompiladorManual
+echo.
+choice /c SN /m "Instalar o compilador agora (uns 250 MB)"
+if errorlevel 2 goto semCompiladorFim
+winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT --accept-package-agreements --accept-source-agreements
+set "JA_INSTALOU=1"
+echo.
+echo Procurando o compilador recem-instalado...
+goto procurarCompilador
+:semCompiladorManual
+echo.
+echo  Instale pelo terminal (PowerShell ou Prompt de Comando):
 echo.
 echo     winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT
 echo.
-echo Depois rode este arquivo de novo.
+echo  Depois feche este terminal e rode este arquivo de novo.
+:semCompiladorFim
 pause
 exit /b 1
 

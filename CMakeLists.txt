@@ -78,6 +78,7 @@ if(MASMORRA_GRAFICO)
         src/grafico/main.cpp
         src/grafico/coop.cpp
         src/grafico/coop_rede.cpp
+        src/grafico/golpes_no_mapa.cpp
         src/grafico/tela_grafica.cpp
         src/grafico/terminal_raylib.cpp
         src/grafico/visual.cpp
