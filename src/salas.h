@@ -2,9 +2,9 @@
 // -----------------------------------------------------------------------------
 // Salas especiais: uma ou duas surpresas por andar (nunca no andar do chefe).
 //
-//   FONTE CRISTALINA  cura toda a vida e os PP, uma vez; depois seca.
+//   FONTE CRISTALINA  cura toda a vida (e o status) e apronta os golpes, uma vez; depois seca.
 //   ALTAR DE SANGUE   pacto: perde 5 de vida máxima e ganha +2 de ataque.
-//   BAÚ DOURADO       às vezes é um MÍMICO (batalha!). Vencendo: cristal e
+//   BAÚ DOURADO       às vezes é um MÍMICO (ele morde!). Vencendo: cristal e
 //                     moedas. Se for um baú de verdade: um item bom.
 //   GONGO DA ARENA    numa sala com uma porta só: aceitando o desafio, a porta
 //                     tranca e vêm 3 ondas de monstros. Vencendo: cristal e

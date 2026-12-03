@@ -1,5 +1,6 @@
 // npcs.cpp
 #include "npcs.h"
+#include "combate.h"
 #include "tela.h"
 #include "jogo.h"
 #include "pontuacao.h"
@@ -257,7 +258,7 @@ static bool conversouCom(const Jogo& jogo, int tipo) {
 }
 
 // Uma frase entre várias, sem usar o sorteio do jogo (que decide o mapa e as
-// batalhas): muda com os passos dados.
+// lutas): muda com os passos dados.
 static std::string umaDelas(const Jogo& jogo, const std::vector<std::string>& frases) {
     return frases[(size_t)jogo.passos % frases.size()];
 }
@@ -502,11 +503,12 @@ void conversarComNpc(Jogo& jogo, int indice) {
             falas.push_back("");
             falas.push_back("\"Ainda tenho força para uma última coisa. Fique parado.\"");
             falas.push_back("");
-            falas.push_back("A luz te envolve, morna. Suas feridas se fecham.  (vida e PP cheios)");
+            falas.push_back("A luz te envolve, morna. Suas feridas se fecham.  (vida cheia e golpes prontos)");
             falas.push_back("");
             falas.push_back("\"Vá. Quando ele cair, a minha guarda também termina.\"");
             j.vida = j.vidaMaxima;
-            for (int s = 0; s < j.numGolpes; s++) j.pp[s] = GOLPES[j.golpes[s]].ppMaximo;
+            Combate::curarStatusDoHeroi(jogo);
+            Combate::recarregarGolpes(jogo);
             break;
     }
     npc.conversou = true;

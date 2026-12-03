@@ -86,67 +86,78 @@ pelo menos 12 passos da escada de chegada, com nível de cerca de 2 x o andar.
 Todos os movimentos usam a mesma função: olhar os 8 vizinhos num "mapa de
 valores" e ir para o melhor.
 
-## Como funciona a batalha
+## Como funciona o combate
 
-Quando o jogador anda na direção de um monstro (ou um monstro caçando alcança o
-jogador), abre a **tela de batalha**, no estilo dos Pokémon clássicos. Outros
-monstros **acordados e caçando a até 3 passos** entram junto — no máximo
-**3 inimigos**, lado a lado na tela, cada um com sua barra de vida. Ao escolher
-um golpe, o jogador escolhe também o **alvo**.
+Desde a v1.33 a luta acontece **no próprio mapa, em tempo real** (até a v1.34
+ainda havia o código da batalha por turnos, no estilo dos Pokémon clássicos,
+que saiu na v1.35). A lógica fica em `src/combate.cpp`; a tabela dos golpes,
+dos elementos e dos status em `src/golpes.cpp`; o formato e o alcance de cada
+golpe em `src/acao.cpp`.
 
-**Rodada.** O jogador escolhe **LUTAR** (um dos golpes), **ITENS** (Poção de
-Vida, cura metade da vida), **STATUS** (ficha dos dois lutadores, com as
-fraquezas do inimigo) ou **FUGIR**. Cada monstro sorteia um golpe, evitando os
-que não fariam nada. Itens e fuga acontecem primeiro; depois todos agem em
-ordem: golpes com prioridade primeiro e, empatando, o mais **rápido**. A chance
-de fugir é calculada contra o inimigo mais rápido. No fim da rodada,
-quem está envenenado perde vida.
+**O herói.** Anda com WASD/setas, mira com o mouse (o herói olha para o
+cursor e a área do golpe aparece no chão), escolhe o golpe com 1 a 4 ou a
+roda do mouse e usa com o botão esquerdo. Cada golpe tem um **formato**
+(corte na frente, círculo em volta, linha, coluna que cai no cursor,
+projétil...) e uma **recarga** própria (`Golpe::recarga`, em centésimos de
+segundo: os fortes demoram mais); entre dois golpes quaisquer há 0,4 s.
+`Espaço` **rola** (0,25 s invencível, umas 2,6 casas, recarga de 0,9 s) e
+`Q` bebe a poção que cura sem desperdiçar.
 
-**Dano** (fórmula no estilo Pokémon):
+**Os monstros.** Caçam como sempre (`monstros.cpp`). Quando o herói fica no
+alcance de um golpe, o monstro para e **marca em vermelho, no chão**, onde o
+golpe vai cair (`prepararGolpe`); a marca enche e o golpe sai. Dá para sair de
+baixo (ou rolar). Entre um golpe e outro o monstro espera de 1 a 1,6 s
+(`RECARGA_MINIMA` + `RECARGA_SORTEADA`; os rápidos e os chefes, menos). No
+combate de ação os monstros têm o **dobro da vida** da ficha
+(`VIDA_NO_COMBATE_DE_ACAO`) e **140% do ataque** (`ATAQUE_NO_COMBATE_DE_ACAO`),
+porque o herói bate bem mais vezes e desvia de muitos golpes (números medidos
+com o bot de `tests/equilibrio.cpp`).
+
+**Dano** (fórmula no estilo Pokémon, `calcularDano`):
 
 ```
 dano = ((2 x nível / 5 + 2) x poder x ataque / defesa) / 50 + 2
 ```
 
-multiplicado por: x1,5 se o golpe é do mesmo elemento de quem usa; eficácia do
-elemento (x0,5, x1 ou x2); x1,5 em golpe crítico (chance de 1/16); e um sorteio
-entre 85% e 100%.
+multiplicado por: x1,3 se o golpe é do mesmo elemento de quem usa; a eficácia
+do elemento (x½, x1 ou x2); x1,25 com a arma do mesmo elemento; x1,5 no
+crítico (6% + o bônus da Destreza); um sorteio entre 85% e 100%; e os
+efeitos (queimado bate 25% mais fraco; ataque ou defesa baixos e os golpes
+que fortalecem ou protegem mudam o dano em um terço). Monstro dormindo (ou distraído, com o herói
+furtivo) leva **ataque surpresa**: crítico certo e não esquiva.
 
-**Elementos.** Normal, Fogo, Água, Planta, Veneno e Pedra. Fogo vence Planta;
-Água vence Fogo e Pedra; Planta vence Água e Pedra; Veneno vence Planta; Pedra
-vence Fogo. A tabela completa está em `batalha.cpp` (`TABELA_DE_EFICACIA`).
+**Elementos.** Dez: Normal, Fogo, Água, Planta, Veneno, Pedra, Gelo, Raio,
+Trevas e Luz. A tabela completa está em `golpes.cpp` (`TABELA_DE_EFICACIA`).
 
-**Status.** Envenenado (perde 1/8 da vida por rodada), dormindo (não age por 1
-a 3 rodadas) e paralisado (velocidade 1/4 e às vezes não consegue agir).
-Monstros encontrados **dormindo** no mapa começam a batalha dormindo.
+**Status** (em segundos; os chefes ficam a metade do tempo dormindo,
+congelados ou atordoados): queimado (2% da vida por segundo por 4 s; a água
+apaga), envenenado (3%/s por 6 s; no herói para em 1 de vida), congelado
+(1,5 s; o Fogo derrete), paralisado (4 s: mais lento, recargas mais longas e
+travadas), adormecido (4 s; acorda ao apanhar), atordoado (0,8 s), preso
+(2 s; rolar solta), ofuscado (5 s: erra mais) e a semente (suga vida e cura
+quem plantou).
 
-**Golpes e PP.** Cada lutador sabe até 4 golpes. Os do jogador têm usos
-limitados (PP), que voltam aos poucos fora da batalha; o *Golpe* básico é
-infinito. Ao subir de nível o jogador aprende golpes novos (Tocha no nível 7,
-Jato d'Água no 11, Pó do Sono no 15...) e, se já souber 4, escolhe qual esquecer.
+**Golpes e níveis.** O herói sabe até 4 golpes. Ao subir de nível aprende os
+golpes da linha do seu elemento (`golpesDoNivel`) e, se já souber 4, o jogo
+pausa e ele escolhe qual esquecer. Atributos crescem com o nível:
+`atributo = 2 x base x nível / 100 + 5`. Vencer dá
+`experiência-base x nível do monstro / 6` pontos (mais ou menos, conforme a
+dificuldade); o nível n exige `4/5 x n³` pontos no total.
 
-**Níveis.** Atributos crescem com o nível: `atributo = 2 x base x nível / 100 + 5`.
-Vencer dá `experiência-base x nível do monstro / 5` pontos; o nível n exige
-`4/5 x n³` pontos no total.
-
-**Vidas.** O jogador tem **3 vidas**. Perder uma batalha gasta uma vida e o
-jogador acorda na entrada do andar, com vida e PP cheios. Sem vidas, fim de jogo.
-
-**Ponteiros na batalha.** A ficha de batalha (`struct Lutador`) guarda
-*ponteiros* para a vida e os PP de verdade do jogador e do monstro: o que
-acontece na batalha já fica salvo no `Jogador` e no `Monstro` do mapa.
-
-
+**Vidas.** O jogador começa com 3 vidas (5 no Fácil, 1 no Impossível). Ao
+desmaiar (na luta, na lava ou numa armadilha) gasta uma vida e acorda na
+entrada do andar, com a vida cheia e 2 s de invencibilidade; quem caçava se
+recupera e o portão da sala do chefe abre de novo. Sem vidas, fim de jogo.
 
 ## Itens
 
 Itens ficam no chão (2 a 4 por andar) e são pegos automaticamente ao passar por
-cima. A mochila (`i`) mostra o que o jogador carrega; na batalha, o menu
-**ITENS** mostra as poções.
+cima. A mochila (`i`) mostra o que o jogador carrega; na luta, `Q` bebe a
+poção.
 
 | Símbolo | Tipo | Exemplos | Efeito |
 |---|---|---|---|
-| `!` | Poções | Poção de Vida, Poção Grande, Antídoto, Éter | Cura metade / toda a vida; tira veneno, sono e paralisia; recupera os PP. Somem ao usar. |
+| `!` | Poções | Poção de Vida, Poção Grande, Antídoto, Éter | Cura metade / toda a vida (e tira o status); o Antídoto tira o status; o Éter recarrega todos os golpes. Somem ao usar. |
 | `)` | Armas | Adaga, Espada Curta, Machado, Espada Longa | Ataque +1 a +6 |
 | `)` | Armas elementais | Espada de Fogo, Tridente, Chicote de Espinhos, Adaga Venenosa, Martelo de Pedra | Ataque +3 e golpes do mesmo elemento causam +25% |
 | `]` | Escudos | Madeira, Ferro, Torre | Defesa +2, +4, +6 (o de torre tira 3 de velocidade) |
@@ -180,12 +191,12 @@ relógio do jogo andar.
 - **O jogador** anda na hora em que aperta a tecla, mas precisa esperar o seu
   intervalo entre um passo e outro: `260 - 3 x velocidade` ms (mínimo 100).
   Assim o atributo **velocidade** afeta a velocidade de movimento.
-- **Batalhas e menus** param o relógio do mapa.
+- **Menus e cenas** param o relógio do mapa (a luta não: ela é no mapa).
 - **Descanso:** a vida **não volta andando**. Um toque em `Z` começa a
   descansar: **+1 de vida por segundo, +1 a cada 5 níveis** (`curaDoDescanso`:
-  nível 5 = 2, nível 10 = 3...) e +1 PP em cada golpe a cada 3 segundos (a cada
-  2 a partir do nível 15). Encher a vida leva uns 12 segundos em qualquer fase.
-  Qualquer tecla, um monstro aparecendo ou uma batalha interrompem. Descansando,
+  nível 5 = 2, nível 10 = 3...). Encher a vida leva uns 12 segundos em
+  qualquer fase. Qualquer tecla, um golpe ou um monstro aparecendo
+  interrompem. (Os golpes não precisam de descanso: a recarga corre sozinha.) Descansando,
   o jogador faz menos barulho (os monstros percebem a metade da distância).
 
 ## Equilíbrio
@@ -200,7 +211,9 @@ cada). Cada batalha mede quantas rodadas durou e quanto de vida custou.
 
 Os números saíram de ajustes medidos: ataque-base do jogador 50, bônus de
 armas e cristais moderados, monstros com 15% a mais de vida que a fórmula do
-jogador (`VIDA_EXTRA_DOS_MONSTROS` em `monstros.cpp`).
+jogador (`VIDA_EXTRA_DOS_MONSTROS` em `monstros.cpp`). (Essa medição é da
+batalha por turnos; a do combate de ação, com o bot de `tests/equilibrio.cpp`,
+está na seção da v1.35, no fim.)
 
 
 
@@ -1589,3 +1602,44 @@ sala). Agora:
 
 Testes: os casos 15 a 17 de `tests/combate_test.cpp`.
 
+## Só o combate de ação: limpeza e equilíbrio (v1.35)
+
+A batalha por turnos, que não era mais usada desde a v1.33, saiu do código:
+
+- `batalha.h/.cpp` viraram `golpes.h/.cpp`, só com o que o combate de ação
+  usa: os elementos e a eficácia, os status, a tabela dos golpes, as fórmulas
+  de nível e os golpes que cada elemento aprende. Saíram a tela de batalha,
+  as animações dela (`golpes_visuais`), os fundos das salas de chefe
+  (`fundos_batalha.h`), a arte em texto dos monstros, `resolverBatalha` e as
+  opções "Animações rápidas" e "Batalha automática".
+- **PP virou recarga de verdade**: no lugar dos PP, cada golpe da tabela tem a
+  sua recarga em centésimos de segundo (`Golpe::recarga`, mesma conta da
+  v1.29: `0,4 + 7 / PP`). A mochila, a tela de esquecer golpe e a barra de
+  golpes mostram a recarga e o formato do golpe. O Éter, a fonte e a
+  curandeira "aprontam os golpes" (zeram as recargas).
+- **Save versão 10**: não grava mais os PP. Um save antigo carrega (os PP são
+  lidos e descartados, e a vida dos monstros feridos é convertida para a vida
+  do combate de ação).
+- **Desmaio fora da luta** (lava, espinhos) agora faz o mesmo que na luta:
+  quem caçava se recupera e o **portão da sala do chefe abre**. Antes o herói
+  que caía na lava da sala do Golem acordava do lado de fora com o portão
+  fechado para sempre. (Achado pelo bot.)
+- Textos: ajuda, "Como jogar", itens, bestiário, dicas, conquista "Primeiros
+  passos" (agora "Derrotar o primeiro monstro") e comentários falam do combate no
+  mapa, sem turnos nem PP.
+
+**Bot de equilíbrio** (`tests/equilibrio.cpp`): joga a partida inteira em
+cada dificuldade, como um jogador comum (caça os monstros, usa o golpe que
+mais tira vida no alcance, rola das marcas vermelhas em 25% das vezes, bebe
+poção com pouca vida, descansa, desvia da lava e desce). Com os números da
+v1.35 (vida dos monstros x2, ataque x1,4, 1 a 1,6 s entre os golpes deles),
+em 20 partidas por dificuldade:
+
+| Dificuldade | Vitórias | Onde mais perde vidas |
+|---|---|---|
+| Fácil | 100% | quase nunca perde uma vida |
+| Médio | ~85% | Golem de Magma (12) e Senhor das Profundezas (13) |
+| Difícil | ~60% | Golem (12), Necromante (9) e o chefe final (13) |
+
+Testes: os casos 18 (save sem PP) e 19 (desmaio na lava abre o portão) de
+`tests/combate_test.cpp`.

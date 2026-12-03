@@ -13,7 +13,7 @@
 
 namespace Efeitos {
 
-// Onde a partícula vive: na tela (batalha) ou no mapa (anda junto com a câmera).
+// Onde a partícula vive: na tela (menus e cenas) ou no mapa (anda junto com a câmera).
 enum Camada { CAMADA_TELA, CAMADA_MAPA };
 
 // Formatos de partícula.
@@ -52,8 +52,8 @@ void desenharTextosFlutuantes(int camada, float deslocX = 0, float deslocY = 0);
 void tremer(float intensidade, double duracao);
 Vector2 deslocamentoDoTremor();
 
-// Piscada da tela inteira com uma cor (branco no início da batalha, vermelho
-// na armadilha).
+// Piscada da tela inteira com uma cor (vermelho na armadilha e quando o
+// herói apanha).
 void piscar(Color cor, double duracao);
 
 // Escurecimento rápido ao trocar de tela. "idDaTela" identifica a tela: quando

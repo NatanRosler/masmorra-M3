@@ -44,5 +44,5 @@ bool novaNaPartida(const Jogo& jogo, int id);   // ganhou pela primeira vez nest
 void ganharConquista(Jogo& jogo, int id);
 
 // As conquistas que dependem só do estado do jogo (moedas, conversas, arena,
-// tesouro, golpes, bestiário). Chamado depois de cada passo e cada batalha.
+// tesouro, golpes, bestiário). Chamado depois de cada passo e de cada monstro derrotado.
 void conferirConquistas(Jogo& jogo);

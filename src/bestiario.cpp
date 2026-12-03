@@ -112,12 +112,12 @@ int especiesVistas() {
 }
 int especiesDoBestiario() { return NUM_TIPOS_DE_MONSTRO; }
 
-void registrarAvistado(Jogo& jogo, const Monstro& m, bool naBatalha) {
+void registrarAvistado(Jogo& jogo, const Monstro& m, bool naLuta) {
     if (m.tipo < 0 || m.tipo >= NUM_TIPOS_DE_MONSTRO) return;
     jogo.especiesVistasNaPartida |= 1 << m.tipo;
-    if (naBatalha) jogo.especiesEnfrentadasNaPartida |= 1 << m.tipo;
+    if (naLuta) jogo.especiesEnfrentadasNaPartida |= 1 << m.tipo;
     FichaDoBestiario& f = fichas[m.tipo];
-    int bit = naBatalha ? 1 << (int)m.elemento : 0;   // o elemento só se descobre na batalha
+    int bit = naLuta ? 1 << (int)m.elemento : 0;   // o elemento só se descobre na luta
     if (f.visto && (f.elementosVistos & bit) == bit) return;   // nada de novo
     f.visto = true;
     f.elementosVistos |= bit;
@@ -155,7 +155,7 @@ std::string descricaoDaEspecie(int tipo) {
         case 'r': return "Pequeno e fraco, mas aparece em todo canto dos primeiros andares.";
         case 'k': return "Criatura das minas. Ataca de frente, sem pensar duas vezes.";
         case 'j': return "Rápido e caça em bando: onde aparece um, costuma vir outro.";
-        case 'm': return "Medroso: quando a vida fica baixa, ele foge (no mapa e na batalha).";
+        case 'm': return "Medroso: quando a vida fica baixa, ele foge e só volta quando se recuperar.";
         case 't': return "Pula das poças. A língua grudenta deixa você mais lento.";
         case 'g': return "Esperto e venenoso. Aparece em quase todos os andares.";
         case 'v': return "Voa rápido e sem rumo. Suga a sua vida para se curar.";
@@ -164,20 +164,20 @@ std::string descricaoDaEspecie(int tipo) {
         case 'G': return "Ao ver você, sopra a corneta e chama os monstros das salas vizinhas. "
                          "Na primeira vez foge; na segunda, fica e luta.";
         case 'W': return "Só aparece de perto (2 casas) ou na luz das tochas. Difícil de acertar.";
-        case 'a': return "Tece teias por onde passa: quem pisa fica preso um instante. A Teia faz perder a vez.";
+        case 'a': return "Tece teias por onde passa: quem pisa fica preso um instante. A Teia prende você (role com Espaço para se soltar).";
         case 'f': return "Fica parado entre os cogumelos da caverna e só acorda a 2 casas. Os Esporos dão sono.";
         case 'e': return "Anda em dupla. Derrotado, se monta de novo uma vez (com 1/3 da vida), a não ser que o golpe final seja de Fogo, Pedra ou Luz.";
         case 's': return "Rápida, e a lava não a queima: corta caminho por cima das poças. Os golpes de fogo queimam.";
         case 'M': return "Parece um baú dourado... até você tentar abrir.";
         case 'S': return "Espera no salão do trono, no andar 13, com 2 ogros guarda-costas. Fica mais forte "
-                         "junto com você e, com metade da vida, fica furioso (e o teto começa a cair).";
+                         "junto com você e, com metade da vida, fica furioso: bate mais forte e não dorme nem congela.";
         // v1.24: os mini-chefes
         case 'R': return "Guarda a escada do andar 3 com 2 goblins. Com metade da vida, sopra o apito e chama mais um guarda.";
-        case 'A': return "Guarda a escada do andar 6 no ninho dela. A cada 3 rodadas desce um filhote pela teia (até 3).";
+        case 'A': return "Guarda a escada do andar 6 no ninho dela. A cada 8 segundos desce um filhote pela teia (até 3), e ela tece teias em volta de você.";
         case 'n': return "Guarda a escada do andar 9. Enquanto ele estiver de pé, os esqueletos que caem se levantam "
-                         "de novo 2 rodadas depois (até 3 vezes). Derrube-o primeiro!";
+                         "de novo 4 segundos depois (até 3 vezes). Derrube-o primeiro!";
         case 'L': return "Guarda a escada do andar 12 com 2 salamandras. Com metade da vida, a casca de pedra quebra: "
-                         "vira de Fogo, fica mais rápido e mais forte, mas mais fácil de ferir.";
+                         "vira de Fogo, usa golpes de magma e fica mais forte, mas mais fácil de ferir.";
     }
     return "";
 }

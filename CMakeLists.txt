@@ -15,10 +15,10 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# Lógica do jogo (mapa, visão, monstros, itens, batalha...).
+# Lógica do jogo (mapa, visão, monstros, itens, golpes, combate...).
 set(FONTES_DA_LOGICA
     src/aleatorio.cpp
-    src/batalha.cpp
+    src/golpes.cpp
     src/gerador.cpp
     src/itens.cpp
     src/jogo.cpp
@@ -86,7 +86,6 @@ if(MASMORRA_GRAFICO)
         src/grafico/menu_principal.cpp
         src/grafico/audio.cpp
         src/grafico/sintese.cpp
-        src/grafico/golpes_visuais.cpp
         src/grafico/efeitos.cpp
     )
     configurar_executavel(masmorra)

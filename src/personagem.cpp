@@ -182,7 +182,6 @@ void aplicarCriacao(Jogo& jogo, const Criacao& c) {
     j.golpes[0] = G_GOLPE;
     j.golpes[1] = G_ESCUDO;
     j.golpes[2] = golpeInicialDoElemento(j.elemento);
-    for (int s = 0; s < j.numGolpes; s++) j.pp[s] = GOLPES[j.golpes[s]].ppMaximo;
 
     recalcularAtributos(j);
     j.vida = j.vidaMaxima;

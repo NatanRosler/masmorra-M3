@@ -32,13 +32,13 @@ enum Som {
     SOM_RISADA_GNOMO,    // "hihihi!" depois da corneta
     SOM_RUGIDO,          // o Senhor das Profundezas ruge
     SOM_TOCHA_APAGA,     // "fff": uma tocha se apaga (cena do chefe)
-    SOM_RACHADURA,       // a tela racha antes da batalha com o chefe
+    SOM_RACHADURA,       // a tela racha antes da luta com o chefe (e a casca do Golem)
     // v1.21: efeitos com "instrumentos" (grafico/sintese.cpp)
     SOM_MOEDAS,          // ganhou moedas (sino)
     SOM_CRISTAL,         // absorveu um cristal (harpa subindo)
     SOM_EQUIPAR_ARMA,    // "shing" metálico
     SOM_EQUIPAR_ESCUDO,  // "tonc" de metal
-    SOM_ETER,            // bolhas e sino (PP de volta)
+    SOM_ETER,            // bolhas e sino (os golpes ficam prontos)
     SOM_ANTIDOTO,
     SOM_FUMACA,          // bomba de fumaça: estouro e chiado
     SOM_PERGAMINHO,      // papel desenrolando e harpa
@@ -60,7 +60,7 @@ enum Som {
     // v1.22
     SOM_ESPINHOS,        // armadilha de espinhos: lâminas de metal saltando e uma pancada
     SOM_PONTO_GANHO,     // ganhou um ponto de atributo (subiu de nível)
-    // v1.23: estados novos da batalha
+    // v1.23: os efeitos de status
     SOM_QUEIMADO,        // fogo pegando ("fwoosh") e estalos
     SOM_CONGELADO,       // cristais de gelo se formando
     SOM_DEGELO,          // gelo rachando e pingando

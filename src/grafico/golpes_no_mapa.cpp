@@ -1,12 +1,11 @@
 // golpes_no_mapa.cpp
 // -----------------------------------------------------------------------------
-// v1.30: as animações dos golpes no mapa (ver golpes_no_mapa.h). Inspiradas
-// nas da batalha (golpes_visuais.cpp), mas no tamanho do mapa e no formato da
-// área que cada golpe acerta.
+// v1.30: as animações dos golpes no mapa (ver golpes_no_mapa.h), no tamanho
+// do mapa e no formato da área que cada golpe acerta.
 // -----------------------------------------------------------------------------
 #include "golpes_no_mapa.h"
 #include "acao.h"
-#include "batalha.h"
+#include "golpes.h"
 #include "monstros.h"
 #include <algorithm>
 #include <cmath>

@@ -17,7 +17,7 @@
 #include <cstdint>
 #include <string>
 #include "visao.h"
-#include "batalha.h"
+#include "golpes.h"
 
 struct Jogo;
 struct Andar;
@@ -61,8 +61,8 @@ struct TipoItem {
 
     // Efeitos (cada item usa só os campos da sua categoria; os outros ficam 0).
     int curaPorcento;        // POCAO: quanto da vida máxima cura (100 = tudo)
-    bool curaStatus;         // POCAO: tira veneno, sono e paralisia
-    bool restauraPP;         // POCAO: recupera os PP de todos os golpes
+    bool curaStatus;         // POCAO (Antídoto): tira o status (veneno, fogo, paralisia...)
+    bool recarregaGolpes;    // POCAO (Éter): todos os golpes ficam prontos na hora
     int bonusAtaque;         // ARMA ou CRISTAL
     int bonusDefesa;         // ESCUDO ou CRISTAL
     int bonusVelocidade;     // CRISTAL (negativo num escudo pesado)
@@ -145,8 +145,8 @@ void ganharItemPermanente(Jogo& jogo, int tipo);
 // Pergaminho do mapa: revela o andar inteiro (salas, escadas e surpresas).
 void revelarOAndar(Jogo& jogo);
 
-// Usa um item da mochila fora da batalha. Devolve true se gastou o turno.
-bool usarItemForaDaBatalha(Jogo& jogo, int tipo);
+// Usa um item da mochila (beber, equipar, ler...). Devolve true se usou.
+bool usarItem(Jogo& jogo, int tipo);
 
 // Frase curta sobre o item: "uma Poção de Vida".
 std::string nomeComArtigo(int tipo);

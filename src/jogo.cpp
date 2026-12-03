@@ -141,10 +141,6 @@ void recalcularAtributos(Jogador& j) {
     if (j.velocidade < 1) j.velocidade = 1;
 }
 
-static void restaurarPP(Jogador& j) {
-    for (int s = 0; s < j.numGolpes; s++) j.pp[s] = GOLPES[j.golpes[s]].ppMaximo;
-}
-
 // -----------------------------------------------------------------------------
 // VISÃO, LUZ E CHEIRO
 // -----------------------------------------------------------------------------
@@ -327,7 +323,6 @@ void iniciarJogo(Jogo& jogo, uint32_t semente, bool comMonstros) {
     padrao.atributos[AGILIDADE] = 1;
     padrao.pontosLivres = 0;
     aplicarCriacao(jogo, padrao);
-    jogo.batalhaPendente = -1;
 
     jogo.passos = 0;
     jogo.tempoMs = 0;
@@ -340,10 +335,8 @@ void iniciarJogo(Jogo& jogo, uint32_t semente, bool comMonstros) {
     jogo.encontrosComOChefe = 0;
     jogo.chefeAVista = false;
     jogo.portaoFechado = false;
-    jogo.ataqueSurpresa = -1;
     jogo.msDeDescanso = 0;
     jogo.segundosDeDescanso = 0;
-    jogo.rodadasDaUltimaBatalha = 0;
     jogo.monstrosMortos = 0;
     jogo.itensColetados = 0;
     jogo.andarMaisFundo = 1;
@@ -373,16 +366,19 @@ static std::string comMaiusculaInicial(std::string texto) {
 }
 
 // -----------------------------------------------------------------------------
-// BATALHAS E VIDAS
+// LUTAS E VIDAS
 // -----------------------------------------------------------------------------
-static int batalhasTravadas = 0;
-
 static std::string umOuUma(const TipoMonstro& t) {
     return (std::string(t.artigo) == "a") ? "uma " : "um ";
 }
 
 static std::string nomeComArtigoDoMonstro(const Monstro& m) {
     return std::string(tipoDe(m).artigo) + " " + nomeDaEspecie(m);
+}
+
+// O chefe (final ou mini-chefe) e os ajudantes dele: lutam juntos, na sala deles.
+static bool doGrupoDoChefe(const Monstro& m) {
+    return m.vivo && (m.guarda || (tipoDe(m).especial & (CHEFE | MINI_CHEFE)));
 }
 
 // Gasta uma vida e volta para a entrada do andar. Sem vidas, é o fim do jogo.
@@ -399,6 +395,18 @@ void desmaiar(Jogo& jogo, const std::string& causa) {
     }
     // Se estava numa arena, o desafio acaba (e a porta abre).
     desistirDaArena(jogo);
+    // Quem caçava (e o grupo do chefe) se recupera e volta a vagar, e o
+    // portão da sala do chefe abre de novo. Vale para qualquer desmaio: na
+    // luta, na lava ou numa armadilha (senão o herói voltava para a entrada
+    // e o portão ficava fechado para sempre, com o chefe lá dentro).
+    for (int i = 0; i < andarAtual(jogo).numMonstros; i++) {
+        Monstro& m = andarAtual(jogo).monstros[i];
+        if (!m.vivo || (m.estado != CACANDO && !doGrupoDoChefe(m))) continue;
+        m.vida = vidaMaximaDoMonstro(m);
+        m.estado = VAGANDO;
+        m.turnosDeTregua = 10;
+    }
+    jogo.portaoFechado = false;
     // Volta para a entrada do andar (ou a célula livre mais perto dela, se
     // houver um monstro parado ali).
     Andar& andar = andarAtual(jogo);
@@ -417,62 +425,10 @@ void desmaiar(Jogo& jogo, const std::string& causa) {
     j.x = melhorX;
     j.y = melhorY;
     j.vida = j.vidaMaxima;
-    restaurarPP(j);
 
     std::string restam = (j.vidas == 1) ? "Resta 1 vida." : "Restam " + std::to_string(j.vidas) + " vidas.";
     adicionarMensagem(jogo, "Você desmaiou e acordou na entrada do andar. " + restam, MSG_PERIGO);
     atualizarVisao(jogo);
-}
-
-// O jogador perdeu uma batalha.
-static void perderVida(Jogo& jogo, Monstro* participantes[], int quantos) {
-    // Quem "venceu": o primeiro monstro da batalha que continua de pé.
-    Monstro* vencedor = participantes[0];
-    for (int i = 0; i < quantos; i++) {
-        if (participantes[i]->vivo) { vencedor = participantes[i]; break; }
-    }
-    // Os monstros que venceram se recuperam e voltam a vagar.
-    for (int i = 0; i < quantos; i++) {
-        Monstro& m = *participantes[i];
-        if (!m.vivo) continue;
-        m.vida = vidaMaximaDoMonstro(m);
-        m.estado = VAGANDO;
-        m.turnosSemBatalha = 10;
-    }
-    jogo.algoz = vencedor->tipo;   // v1.26: aparece no resumo do fim
-    desmaiar(jogo, "derrotado por " + umOuUma(tipoDe(*vencedor)) + tipoDe(*vencedor).nome);
-}
-
-// Quem entra na batalha: o monstro que a começou e até mais 2 que estejam
-// acordados, caçando e a no máximo 3 passos do jogador (os mais perto primeiro).
-// v1.23.1: o chefe e os 2 ogros guarda-costas lutam sempre juntos, estejam
-// onde estiverem (acordados ou não): o chefe primeiro, depois os guardas.
-// v1.24: o mesmo vale para os mini-chefes e os 2 ajudantes de cada um.
-static bool doGrupoDoChefe(const Monstro& m) {
-    return m.vivo && (m.guarda || (tipoDe(m).especial & (CHEFE | MINI_CHEFE)));
-}
-
-static int juntarParticipantes(Jogo& jogo, int principal, Monstro* participantes[]) {
-    Andar& andar = andarAtual(jogo);
-    int quantos = 0;
-    if (doGrupoDoChefe(andar.monstros[principal])) {
-        for (int i = 0; i < andar.numMonstros; i++)
-            if (doGrupoDoChefe(andar.monstros[i]) && (tipoDe(andar.monstros[i]).especial & (CHEFE | MINI_CHEFE)))
-                participantes[quantos++] = &andar.monstros[i];
-        for (int i = 0; i < andar.numMonstros && quantos < MAX_INIMIGOS; i++)
-            if (doGrupoDoChefe(andar.monstros[i]) && andar.monstros[i].guarda) participantes[quantos++] = &andar.monstros[i];
-        return quantos;   // guardas dormindo começam a luta dormindo (acordam em 2 ou 3 rodadas)
-    }
-    participantes[quantos++] = &andar.monstros[principal];
-    for (int passos = 1; passos <= 3; passos++) {
-        for (int i = 0; i < andar.numMonstros && quantos < MAX_INIMIGOS; i++) {
-            Monstro& m = andar.monstros[i];
-            if (i == principal || !m.vivo || m.estado != CACANDO || m.turnosSemBatalha > 0) continue;
-            if (doGrupoDoChefe(m)) continue;   // esses só lutam juntos (acima)
-            if (jogo.distanciaAteJogador[m.y][m.x] == passos) participantes[quantos++] = &m;
-        }
-    }
-    return quantos;
 }
 
 static void pararDeDescansar(Jogo& jogo, const std::string& motivo) {
@@ -498,7 +454,7 @@ static void premiosDoMonstro(Jogo& jogo, Monstro& m) {
     std::string nome = nomeComArtigoDoMonstro(m);
     jogo.monstrosMortos++;
     adicionarMensagem(jogo, "Você derrotou " + nome + "!");
-    // v1.26: conquistas da batalha.
+    // v1.26: conquistas.
     ganharConquista(jogo, C_PRIMEIROS_PASSOS);
     if (m.tipo == tipoDoMimico()) ganharConquista(jogo, C_DESCONFIADO);
     if (tipoDe(m).especial & MINI_CHEFE) {
@@ -536,62 +492,7 @@ static void premiosDoMonstro(Jogo& jogo, Monstro& m) {
     if (tipoDe(m).especial & MINI_CHEFE) recompensaDoMiniChefe(jogo, m);   // v1.24
 }
 
-static void resolverBatalha(Jogo& jogo) {
-    acompanharJogador(jogo);   // os monstros não ficam muito abaixo do seu nível
-    Monstro* participantes[MAX_INIMIGOS];
-    int quantos = juntarParticipantes(jogo, jogo.batalhaPendente, participantes);
-    jogo.batalhaPendente = -1;
-    batalhasTravadas++;
-    pararDeDescansar(jogo, "");
-
-    int nivelAntes = jogo.jogador.nivel;
-    // v1.26: pegou o monstro dormindo (ou de surpresa, no modo furtivo)?
-    {
-        const Monstro& principal = *participantes[0];
-        bool chefe = (tipoDe(principal).especial & (CHEFE | MINI_CHEFE)) || principal.guarda;
-        bool surpresa = jogo.ataqueSurpresa >= 0 && participantes[0] == &andarAtual(jogo).monstros[jogo.ataqueSurpresa];
-        if (!chefe && (principal.estado == DORMINDO || surpresa)) ganharConquista(jogo, C_NA_SURDINA);
-    }
-    ResultadoBatalha resultado = batalhar(jogo, participantes, quantos);
-    jogo.portaoFechado = false;   // v1.24: acabou a luta, o portão abre
-    forcarLimpezaDaTela();
-    tocarMusica(MUSICA_MASMORRA);
-    if (jogo.jogador.nivel > nivelAntes) acompanharJogador(jogo);   // subiu de nível: os monstros também
-    if (jogo.jogador.nivel > nivelAntes && jogo.jogador.pontosLivres > 0) {
-        int p = jogo.jogador.pontosLivres;
-        adicionarMensagem(jogo, "Nível " + std::to_string(jogo.jogador.nivel) + "! Você tem " + std::to_string(p) +
-                                (p == 1 ? " ponto" : " pontos") + " para distribuir: aperte C.", MSG_BOA);
-    }
-
-    // O que aconteceu com cada monstro.
-    for (int i = 0; i < quantos; i++) {
-        Monstro& m = *participantes[i];
-        std::string nome = nomeComArtigoDoMonstro(m);
-        if (!m.vivo) {
-            premiosDoMonstro(jogo, m);
-        } else if (m.estado == FUGINDO) {
-            adicionarMensagem(jogo, comMaiusculaInicial(nome) + " fugiu de você.");
-        }
-    }
-
-    if (resultado == JOGADOR_FUGIU) {
-        for (int i = 0; i < quantos; i++) {
-            Monstro& m = *participantes[i];
-            if (!m.vivo || m.estado == FUGINDO) continue;
-            m.estado = VAGANDO;
-            // Demora um pouco para puxar briga de novo (a bomba de fumaça já
-            // deixou os monstros tontos por mais tempo, em batalha.cpp).
-            if (m.turnosSemBatalha < 6) m.turnosSemBatalha = 6;
-        }
-        adicionarMensagem(jogo, "Você escapou da batalha.");
-    }
-    if (resultado == DERROTA) {
-        perderVida(jogo, participantes, quantos);
-    }
-    conferirConquistas(jogo);   // v1.26
-}
-
-// v1.33: combate de ação (combate.cpp). Um monstro caiu no mapa.
+// Um monstro caiu no mapa (combate.cpp, v1.33).
 void monstroDerrotado(Jogo& jogo, Monstro& m) {
     registrarDerrota(m);
     int experiencia = tipoDe(m).experienciaBase * m.nivel / 6 * dificuldadeAtual().experiencia / 100;
@@ -610,17 +511,10 @@ void monstroDerrotado(Jogo& jogo, Monstro& m) {
     conferirConquistas(jogo);
 }
 
-// v1.33: o herói caiu na luta no mapa. Quem caçava se recupera e volta a vagar.
+// O herói caiu na luta (v1.33). Quem caçava se recupera e volta a vagar
+// (isso vale para qualquer desmaio: veja desmaiar).
 void perderVidaNoMapa(Jogo& jogo, int monstro) {
     Andar& andar = andarAtual(jogo);
-    for (int i = 0; i < andar.numMonstros; i++) {
-        Monstro& m = andar.monstros[i];
-        if (!m.vivo || (m.estado != CACANDO && !doGrupoDoChefe(m))) continue;
-        m.vida = vidaMaximaDoMonstro(m);
-        m.estado = VAGANDO;
-        m.turnosSemBatalha = 10;
-    }
-    jogo.portaoFechado = false;
     std::string causa = "derrotado nas profundezas";
     if (monstro >= 0 && monstro < andar.numMonstros) {
         const TipoMonstro& t = tipoDe(andar.monstros[monstro]);
@@ -654,19 +548,10 @@ static bool algumMonstroVisivel(const Jogo& jogo) {
     return false;
 }
 
-static bool ppCheio(const Jogador& j) {
-    for (int s = 0; s < j.numGolpes; s++) {
-        if (j.pp[s] < GOLPES[j.golpes[s]].ppMaximo) return false;
-    }
-    return true;
-}
-
 // O descanso melhora com o nível: +1 de vida por segundo no começo e +1 a
 // cada 5 níveis (nível 5: 2, nível 10: 3...). Assim encher a vida leva uns
-// 12 segundos em qualquer fase do jogo. Os PP voltam a cada 3 segundos
-// (a cada 2 a partir do nível 15).
+// 12 segundos em qualquer fase do jogo.
 int curaDoDescanso(const Jogador& j) { return 1 + j.nivel / 5; }
-static int segundosPorPP(const Jogador& j) { return j.nivel >= 15 ? 2 : 3; }
 
 // Tecla Z: começa a descansar. A vida volta só assim.
 static void comecarDescanso(Jogo& jogo) {
@@ -675,7 +560,7 @@ static void comecarDescanso(Jogo& jogo) {
         adicionarMensagem(jogo, "Não dá para descansar com inimigos por perto!");
         return;
     }
-    if (j.vida >= j.vidaMaxima && ppCheio(j)) {
+    if (j.vida >= j.vidaMaxima) {
         adicionarMensagem(jogo, "Você já está descansado.");
         return;
     }
@@ -687,7 +572,7 @@ static void comecarDescanso(Jogo& jogo) {
                             " de vida por segundo; qualquer tecla para parar)");
 }
 
-// O chefe acabou de aparecer na sua frente? Então tem a cena dele e a batalha
+// O chefe acabou de aparecer na sua frente? Então tem a cena dele e a luta
 // começa ali mesmo (ele não espera você chegar perto).
 static void conferirEncontroComOChefe(Jogo& jogo) {
     const Andar& andar = andarAtual(jogo);
@@ -698,8 +583,8 @@ static void conferirEncontroComOChefe(Jogo& jogo) {
     }
     bool estavaAVista = jogo.chefeAVista;
     jogo.chefeAVista = chefe >= 0;
-    if (chefe < 0 || estavaAVista || jogo.batalhaPendente >= 0) return;
-    if (andar.monstros[chefe].turnosSemBatalha > 0) return;   // acabou de vencer você: dá um respiro
+    if (chefe < 0 || estavaAVista) return;
+    if (andar.monstros[chefe].turnosDeTregua > 0) return;   // acabou de vencer você: dá um respiro
     if (andar.monstros[chefe].estado == CACANDO) return;      // v1.33: já está lutando
     bool primeira = jogo.encontrosComOChefe == 0;
     jogo.encontrosComOChefe++;
@@ -710,7 +595,7 @@ static void conferirEncontroComOChefe(Jogo& jogo) {
     // v1.33: a luta começa ali mesmo, no mapa (o chefe e os guardas caçam você).
     for (int i = 0; i < andar.numMonstros; i++) {
         Monstro& g = andarAtual(jogo).monstros[i];
-        if (doGrupoDoChefe(g)) { g.estado = CACANDO; g.turnosSemVerJogador = 0; g.turnosSemBatalha = 0; }
+        if (doGrupoDoChefe(g)) { g.estado = CACANDO; g.turnosSemVerJogador = 0; g.turnosDeTregua = 0; }
     }
     registrarAvistado(jogo, andar.monstros[chefe], true);
     Combate::estado().musica = 0;   // a cena trocou a música: o combate escolhe de novo
@@ -723,17 +608,17 @@ static void conferirEncontroComOChefe(Jogo& jogo) {
 static void conferirSalaDoChefe(Jogo& jogo) {
     Andar& andar = andarAtual(jogo);
     const SalaDoChefe& s = andar.salaDoChefe;
-    if (!s.existe || s.tipo == SALAO_DO_TRONO || jogo.batalhaPendente >= 0 || jogo.portaoFechado) return;
+    if (!s.existe || s.tipo == SALAO_DO_TRONO || jogo.portaoFechado) return;
     if (!dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) return;
     int chefe = chefeDaSala(andar);
-    if (chefe < 0 || andar.monstros[chefe].turnosSemBatalha > 0) return;
+    if (chefe < 0 || andar.monstros[chefe].turnosDeTregua > 0) return;
     Monstro& m = andar.monstros[chefe];
     bool primeira = !(jogo.especiesEnfrentadasNaPartida & (1 << m.tipo));
     pararDeDescansar(jogo, "");
     jogo.portaoFechado = true;
     for (int i = 0; i < andar.numMonstros; i++) {
         Monstro& g = andar.monstros[i];
-        if (doGrupoDoChefe(g)) { g.estado = CACANDO; g.turnosSemBatalha = 0; }
+        if (doGrupoDoChefe(g)) { g.estado = CACANDO; g.turnosDeTregua = 0; }
     }
     ajustarNivelDoChefe(m, jogo.jogador.nivel);
     if (!jogo.modoAutomatico) cenaDoMiniChefe(jogo, chefe, primeira);
@@ -744,28 +629,26 @@ static void conferirSalaDoChefe(Jogo& jogo) {
 
 void avancarTempo(Jogo& jogo, int ms) {
     if (jogo.morto || jogo.venceu) return;
-    if (ms > 250) ms = 250;   // depois de um menu ou batalha, o relógio não "pula"
+    if (ms > 250) ms = 250;   // depois de um menu ou de uma cena, o relógio não "pula"
     jogo.tempoMs += ms;
     if (jogo.esperaDoJogadorMs > 0) jogo.esperaDoJogadorMs -= ms;
     jogo.furtivo = estaFurtivo(jogo);   // o Shift pode ter sido solto
     atualizarSalasEspeciais(jogo);   // arena: próxima onda ou prêmio
 
-    // Monstros (se um alcançar o jogador, a batalha começa).
-    if (jogo.comMonstros && jogo.batalhaPendente < 0) agirMonstros(jogo, ms);
-    // v1.33: os golpes, os projéteis e os efeitos de status (combate.cpp).
-    if (jogo.comMonstros && jogo.batalhaPendente < 0) Combate::atualizar(jogo, ms);
-    if (jogo.morto || jogo.venceu) return;
-    if (jogo.batalhaPendente < 0) conferirEncontroComOChefe(jogo);   // o chefe pode ter entrado na sua visão
-    if (jogo.batalhaPendente < 0) conferirSalaDoChefe(jogo);
-    if (jogo.batalhaPendente >= 0) {
-        resolverBatalha(jogo);
-        return;
+    // Os monstros andam (monstros.cpp) e lutam: golpes, projéteis e efeitos
+    // de status (combate.cpp, v1.33).
+    if (jogo.comMonstros) {
+        agirMonstros(jogo, ms);
+        Combate::atualizar(jogo, ms);
     }
+    if (jogo.morto || jogo.venceu) return;
+    conferirEncontroComOChefe(jogo);   // o chefe pode ter entrado na sua visão
+    conferirSalaDoChefe(jogo);
 
     // Primeira vez que algo aparece (caixa, altar, vida baixa...): uma dica.
     verificarDicasDoMapa(jogo);
 
-    // Descanso: vida a cada segundo e +1 PP em cada golpe a cada 3 (ou 2) segundos.
+    // Descanso: vida a cada segundo.
     if (jogo.descansando) {
         Jogador& j = jogo.jogador;
         if (algumMonstroVisivel(jogo)) {
@@ -781,13 +664,8 @@ void avancarTempo(Jogo& jogo, int ms) {
                 j.vida += cura;
                 efeitoNoMapa(jogo, EFEITO_CURA, j.x, j.y, cura);
             }
-            if (jogo.segundosDeDescanso % segundosPorPP(j) == 0) {
-                for (int s = 0; s < j.numGolpes; s++) {
-                    if (j.pp[s] < GOLPES[j.golpes[s]].ppMaximo) j.pp[s]++;
-                }
-            }
         }
-        if (j.vida >= j.vidaMaxima && ppCheio(j)) pararDeDescansar(jogo, "Você se sente descansado.");
+        if (j.vida >= j.vidaMaxima) pararDeDescansar(jogo, "Você se sente descansado.");
     }
 }
 
@@ -816,7 +694,6 @@ static void depoisDoPasso(Jogo& jogo) {
         efeitoNoMapa(jogo, EFEITO_ATORDOAR, jogo.jogador.x, jogo.jogador.y, 0);
         adicionarMensagem(jogo, "Você ficou preso numa teia de aranha!", MSG_PERIGO);
     }
-    if (jogo.batalhaPendente >= 0) resolverBatalha(jogo);
 }
 
 // -----------------------------------------------------------------------------
@@ -824,25 +701,27 @@ static void depoisDoPasso(Jogo& jogo) {
 //
 // Aceita três esquemas:
 //   - setas (e Home/End/PgUp/PgDn para as diagonais)
-//   - teclado numérico: 7 8 9 / 4 6 / 1 2 3
+//   - teclado numérico: 7 8 9 / 4 6 / 1 2 3 (chega como as setas; os números
+//     de cima escolhem o golpe, v1.33)
 //   - W A S D (v1.26: no lugar das letras do Vim, h j k l / y u b n)
 // -----------------------------------------------------------------------------
 static bool teclaParaDirecao(int tecla, int& dx, int& dy) {
     switch (tecla) {
-        case TECLA_CIMA:      case '8': case 'w': dx =  0; dy = -1; return true;
-        case TECLA_BAIXO:     case '2': case 's': dx =  0; dy =  1; return true;
-        case TECLA_ESQUERDA:  case '4': case 'a': dx = -1; dy =  0; return true;
-        case TECLA_DIREITA:   case '6': case 'd': dx =  1; dy =  0; return true;
-        case TECLA_HOME:      case '7': dx = -1; dy = -1; return true;
-        case TECLA_PAGE_UP:   case '9': dx =  1; dy = -1; return true;
-        case TECLA_END:       case '1': dx = -1; dy =  1; return true;
-        case TECLA_PAGE_DOWN: case '3': dx =  1; dy =  1; return true;
+        case TECLA_CIMA:      case 'w': dx =  0; dy = -1; return true;
+        case TECLA_BAIXO:     case 's': dx =  0; dy =  1; return true;
+        case TECLA_ESQUERDA:  case 'a': dx = -1; dy =  0; return true;
+        case TECLA_DIREITA:   case 'd': dx =  1; dy =  0; return true;
+        case TECLA_HOME:      dx = -1; dy = -1; return true;
+        case TECLA_PAGE_UP:   dx =  1; dy = -1; return true;
+        case TECLA_END:       dx = -1; dy =  1; return true;
+        case TECLA_PAGE_DOWN: dx =  1; dy =  1; return true;
     }
     return false;
 }
 
-// Tenta mover o jogador. Andar na direção de um monstro = atacar.
-// Devolve true se ele gastou o turno.
+// Tenta mover o jogador uma casa (a caminhada livre da tela chama ao cruzar
+// a casa). Monstros bloqueiam a passagem: a luta é com os golpes.
+// Devolve true se ele gastou o passo.
 static bool moverJogador(Jogo& jogo, int dx, int dy) {
     Jogador& j = jogo.jogador;
     const Mapa& mapa = mapaAtual(jogo);
@@ -975,7 +854,7 @@ static bool abrirMochila(Jogo& jogo) {
     static int cursor = 0;
     int escolha = escolherNaMochila(jogo, tipos, cursor);
     if (escolha < 0) return false;
-    return usarItemForaDaBatalha(jogo, tipos[escolha]);
+    return usarItem(jogo, tipos[escolha]);
 }
 
 static void confirmarSaida(Jogo& jogo) {
@@ -1007,7 +886,7 @@ void processarTecla(Jogo& jogo, int tecla) {
     // Teclas que não fazem nada são ignoradas (e não apagam as mensagens).
     int dx = 0, dy = 0;
     bool ehMovimento = teclaParaDirecao(tecla, dx, dy);
-    bool ehDescanso = (tecla == 'z' || tecla == 'Z' || tecla == '5' || tecla == '.');
+    bool ehDescanso = (tecla == 'z' || tecla == 'Z' || tecla == '.');
     // F liga e desliga o modo furtivo (na versão gráfica também dá para só
     // segurar o Shift enquanto anda).
     if (tecla == 'f' || tecla == 'F') {

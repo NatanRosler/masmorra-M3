@@ -37,6 +37,6 @@ void apagarPartidaSalva();
 bool continuarPartida(Jogo& jogo);
 
 // A partida que está na tela: se a janela for fechada no meio de qualquer
-// menu ou batalha, ela é salva antes de o programa terminar.
+// menu ou cena, ela é salva antes de o programa terminar.
 void definirPartidaEmAndamento(Jogo* jogo);
 void salvarPartidaEmAndamento();

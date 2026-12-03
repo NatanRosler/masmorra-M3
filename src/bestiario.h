@@ -43,10 +43,10 @@ int especiesVistas();
 int especiesDoBestiario();
 
 // Chamadas pela lógica do jogo:
-// apareceu na tela; naBatalha = começou uma luta com ele (só aí o elemento
-// dele nesta partida fica conhecido, v1.23)
-void registrarAvistado(Jogo& jogo, const Monstro& m, bool naBatalha = false);
-void registrarGolpe(int tipo, int golpe);                   // usou um golpe na batalha
+// apareceu na tela; naLuta = já trocaram golpes (só aí o elemento dele
+// nesta partida fica conhecido, v1.23; v1.33: no primeiro golpe)
+void registrarAvistado(Jogo& jogo, const Monstro& m, bool naLuta = false);
+void registrarGolpe(int tipo, int golpe);                   // usou um golpe na luta
 void registrarDerrota(const Monstro& m);                    // foi vencido
 
 // A espécie já apareceu NESTA partida? (Só então o bestiário mostra o

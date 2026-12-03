@@ -29,12 +29,10 @@ static Opcoes padrao() {
     o.volumeEfeitos = 10;
     o.volumeAmbiente = 7;
     o.telaCheia = false;
-    o.animacaoRapida = false;
     o.zoomDoMapa = 1;
     o.velocidadeDoTexto = 1;
     o.impossivelLiberado = false;
     o.mostrarDicas = true;
-    o.batalhaAutomatica = true;
     for (int i = 0; i < NUM_DICAS; i++) o.dicaVista[i] = false;
     return o;
 }
@@ -76,12 +74,10 @@ void carregarOpcoes() {
         if (chave == "efeitos")         o.volumeEfeitos = limitar(numero(valor, 10), 0, 10);
         if (chave == "ambiente")        o.volumeAmbiente = limitar(numero(valor, 7), 0, 10);
         if (chave == "tela_cheia")      o.telaCheia = (valor == "1");
-        if (chave == "animacao_rapida") o.animacaoRapida = (valor == "1");
         if (chave == "zoom")            o.zoomDoMapa = limitar(numero(valor, 1), 0, 2);
         if (chave == "texto")           o.velocidadeDoTexto = limitar(numero(valor, 1), 0, 3);
         if (chave == "impossivel")      o.impossivelLiberado = (valor == "1");
         if (chave == "dicas")           o.mostrarDicas = (valor != "0");
-        if (chave == "batalha_auto")    o.batalhaAutomatica = (valor != "0");
         if (chave == "dicas_vistas") {
             for (int i = 0; i < NUM_DICAS && i < (int)valor.size(); i++) o.dicaVista[i] = (valor[i] == '1');
         }
@@ -98,19 +94,13 @@ void salvarOpcoes() {
     arquivo << "efeitos=" << o.volumeEfeitos << "\n";
     arquivo << "ambiente=" << o.volumeAmbiente << "\n";
     arquivo << "tela_cheia=" << (o.telaCheia ? 1 : 0) << "\n";
-    arquivo << "animacao_rapida=" << (o.animacaoRapida ? 1 : 0) << "\n";
     arquivo << "zoom=" << o.zoomDoMapa << "\n";
     arquivo << "texto=" << o.velocidadeDoTexto << "\n";
     arquivo << "impossivel=" << (o.impossivelLiberado ? 1 : 0) << "\n";
     arquivo << "dicas=" << (o.mostrarDicas ? 1 : 0) << "\n";
-    arquivo << "batalha_auto=" << (o.batalhaAutomatica ? 1 : 0) << "\n";
     arquivo << "dicas_vistas=";
     for (int i = 0; i < NUM_DICAS; i++) arquivo << (o.dicaVista[i] ? '1' : '0');
     arquivo << "\n";
 }
 
 void naoGravarOpcoes() { podeGravar = false; }
-
-int tempoDeLeituraMs() {
-    return opcoes().animacaoRapida ? TEMPO_DE_LEITURA_MS * 6 / 10 : TEMPO_DE_LEITURA_MS;
-}

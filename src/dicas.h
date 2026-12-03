@@ -1,6 +1,6 @@
 // dicas.h
 // -----------------------------------------------------------------------------
-// Dicas: na primeira vez que algo acontece (primeira batalha, primeira caixa,
+// Dicas: na primeira vez que algo acontece (a primeira luta, a primeira caixa,
 // primeiro altar...), aparece uma caixa explicando, que espera uma tecla.
 // Cada dica aparece uma vez só: as já vistas ficam guardadas em opcoes.txt
 // (opcoes.h), então não se repetem nas próximas partidas. Em Opções dá para
@@ -16,7 +16,7 @@ enum Dica {
     DICA_CAIXA, DICA_CHAVE, DICA_ARMADILHA, DICA_POCA, DICA_LAVA,
     DICA_FONTE, DICA_ALTAR, DICA_BAU, DICA_ARENA, DICA_VIAJANTE,
     DICA_LOJA, DICA_CHEFE,
-    // Na batalha (na caixa de texto da batalha)
+    // Na luta (v1.33: no mapa; DICA_BATALHA é a do combate)
     DICA_BATALHA, DICA_ESCUDO, DICA_STATUS,
     // v1.17, no mapa (no fim: opcoes.txt guarda as vistas pela posição)
     DICA_FURTIVO, DICA_CAMPEAO, DICA_GNOMO, DICA_SOMBRA,

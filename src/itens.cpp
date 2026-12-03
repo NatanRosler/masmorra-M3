@@ -13,7 +13,7 @@
 // FICHAS DOS ITENS
 // =============================================================================
 // Cada linha preenche só os efeitos da sua categoria; o resto fica 0 / -1.
-//   cura%  status PP  | atq def vel vida | elem golpe | andares freq
+//   cura%  status recarrega | atq def vel vida | elem golpe | andares freq
 const TipoItem TIPOS_DE_ITEM[NUM_TIPOS_DE_ITEM] = {
     // ---- Poções -----------------------------------------------------------------
     { "Poção de Vida", "uma", '!', { 235, 70, 90 }, POCAO,
@@ -24,10 +24,10 @@ const TipoItem TIPOS_DE_ITEM[NUM_TIPOS_DE_ITEM] = {
       "Cura toda a vida." },
     { "Antídoto", "um", '!', { 120, 225, 120 }, POCAO,
       0, true, false,     0, 0, 0, 0,   -1, -1,   1, 13, 12,
-      "Tira veneno, sono e paralisia (na batalha)." },
+      "Tira o veneno, o fogo, a paralisia e a semente (também tira o ataque e a defesa baixos)." },
     { "Éter", "um", '!', { 110, 170, 255 }, POCAO,
       0, false, true,     0, 0, 0, 0,   -1, -1,   2, 13, 10,
-      "Recupera os PP de todos os golpes." },
+      "Todos os seus golpes ficam prontos na hora (sem esperar a recarga)." },
 
     // ---- Armas ------------------------------------------------------------------
     { "Adaga", "uma", ')', { 200, 200, 215 }, ARMA,
@@ -116,7 +116,7 @@ const TipoItem TIPOS_DE_ITEM[NUM_TIPOS_DE_ITEM] = {
       "+2 no raio de luz: você vê mais longe (e acha a sombra antes)." },
     { "Bomba de Fumaça", "uma", '(', { 150, 160, 185 }, SUPORTE,
       0, false, false,    0, 0, 0, 0,   -1, -1,   2, 13, 4,
-      "Na batalha: fuga garantida, e os monstros ficam tontos na fumaça." },
+      "Os monstros perdem você de vista por 5 segundos (menos o mini-chefe)." },
     { "Pergaminho do Mapa", "um", '?', { 240, 225, 170 }, SUPORTE,
       0, false, false,    0, 0, 0, 0,   -1, -1,   2, 13, 4,
       "Revela o andar inteiro: salas, escadas e surpresas (não os monstros)." },
@@ -626,12 +626,12 @@ static bool ensinarGolpe(Jogo& jogo, int golpe) {
         j.numGolpes++;
     }
     j.golpes[lugar] = golpe;
-    j.pp[lugar] = GOLPES[golpe].ppMaximo;
+    Combate::estado().heroi.recarga[lugar] = 0;   // o golpe novo já vem pronto
     adicionarMensagem(jogo, "Você aprendeu " + nomeGolpe + "!", MSG_BOA);
     return true;
 }
 
-bool usarItemForaDaBatalha(Jogo& jogo, int tipo) {
+bool usarItem(Jogo& jogo, int tipo) {
     Jogador& j = jogo.jogador;
     const TipoItem& t = TIPOS_DE_ITEM[tipo];
     if (j.mochila[tipo] <= 0) return false;
@@ -694,7 +694,7 @@ bool usarItemForaDaBatalha(Jogo& jogo, int tipo) {
                 efeitoNoMapa(jogo, EFEITO_CURA, j.x, j.y, j.vida - antes);
                 adicionarMensagem(jogo, "Você bebe " + nomeComArtigo(tipo) + " e recupera "
                                         + std::to_string(j.vida - antes) + " de vida.");
-            } else if (t.restauraPP) {
+            } else if (t.recarregaGolpes) {
                 // v1.33: o Éter recarrega todos os golpes na hora.
                 tocarSom(SOM_ETER);
                 Combate::recarregarGolpes(jogo);

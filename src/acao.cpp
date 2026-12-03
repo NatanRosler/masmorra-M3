@@ -10,7 +10,7 @@ namespace Acao {
 
 static int casa(float v) { return (int)std::floor(v + 0.5f); }
 
-// Que tipo de golpe é (o mesmo agrupamento que escolhe a animação na batalha).
+// Que tipo de golpe é (decide o formato da área e a animação no mapa).
 Forma formaDoGolpe(int g) {
     switch (g) {
         case G_ARRANHAO: case G_LAMINA_VENENOSA: case G_GARRA_DAS_TREVAS: case G_GOLPE_SOMBRIO: case G_TOQUE_SOMBRIO:
@@ -91,9 +91,7 @@ Alcance alcanceDoGolpe(int golpe) {
 }
 
 float recargaDoGolpe(int golpe) {
-    int pp = GOLPES[golpe].ppMaximo;
-    if (pp <= 0) return 0.55f;   // golpes sem limite (o Golpe e os dos monstros)
-    return 0.4f + 7.0f / pp;     // PP 12: ~1 s   PP 8: ~1,3 s   PP 5: 1,8 s   PP 3: 2,7 s
+    return GOLPES[golpe].recarga / 100.0f;   // a tabela guarda em centésimos de segundo
 }
 
 float avisoDoGolpe(int golpe) {

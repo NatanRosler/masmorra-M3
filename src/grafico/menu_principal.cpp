@@ -1,4 +1,4 @@
-// Menu 2D do Masmorra. As mecanicas estao em jogo.cpp, batalha.cpp, etc.
+// Menu 2D do Masmorra. As mecânicas estão em jogo.cpp, combate.cpp etc.
 #include "menu_principal.h"
 #include "visual.h"
 #include "sprites.h"
@@ -97,19 +97,18 @@ void inicio(int cursor) {
 
 // ---- OPÇÕES (menu principal e pausa) -------------------------------------------
 namespace {
-enum LinhaDasOpcoes { OP_MUSICA, OP_EFEITOS, OP_AMBIENTE, OP_TELA, OP_ZOOM, OP_ANIMACAO, OP_TEXTO, OP_BATALHA, OP_DICAS,
+// v1.35: saíram "Animações" e "Batalha" (eram da batalha por turnos).
+enum LinhaDasOpcoes { OP_MUSICA, OP_EFEITOS, OP_AMBIENTE, OP_TELA, OP_ZOOM, OP_TEXTO, OP_DICAS,
                       OP_REVER, OP_ZERAR, OP_VOLTAR, NUM_LINHAS };
-const char* NOMES_DAS_LINHAS[NUM_LINHAS] = {"Música","Efeitos sonoros","Ambiente","Tela cheia","Zoom do mapa","Animações",
-                                           "Velocidade do texto","Batalha","Dicas","Rever as dicas","Zerar bestiário","VOLTAR"};
+const char* NOMES_DAS_LINHAS[NUM_LINHAS] = {"Música","Efeitos sonoros","Ambiente","Tela cheia","Zoom do mapa",
+                                           "Velocidade do texto","Dicas","Rever as dicas","Zerar bestiário","VOLTAR"};
 const char* EXPLICACOES[NUM_LINHAS] = {
     "Volume da música. Setas para os lados ajustam (de 10 em 10%).",
     "Volume dos golpes, itens e menus. A tecla O liga e desliga todo o som.",
     "Volume dos sons de cada andar (vento, gotas, lava), das salas especiais e dos passos.",
     "Ocupa a tela toda. A tecla F11 também troca, em qualquer tela do jogo.",
     "Tamanho do mapa na tela. No jogo, as teclas + e - (ou Ctrl + roda do mouse) também mudam.",
-    "Rápidas: as animações da batalha levam metade do tempo.",
     "Falas e história: a velocidade com que as letras aparecem (Enter mostra tudo).",
-    "Automática: as frases da luta passam sozinhas (Enter adianta). Manual: esperam o Enter.",
     "Uma caixa explicando cada novidade, na primeira vez que ela aparece.",
     "Todas as dicas voltam a aparecer (cada uma na próxima vez que a situação acontecer).",
     "Apaga os monstros já encontrados: o bestiário volta a ficar cheio de \"???\".",
@@ -119,7 +118,7 @@ const char* NOMES_DO_ZOOM[3] = {"LONGE","MÉDIO","PERTO"};
 const char* NOMES_DA_VELOCIDADE[4] = {"LENTA","NORMAL","RÁPIDA","NA HORA"};
 std::string avisoDasOpcoes;      // "Pronto! ..." depois de rever as dicas
 bool confirmandoZerar = false;   // o primeiro Enter em "Zerar bestiário" só pergunta
-Rectangle linhaDasOpcoes(int i) { return {300,310.0f+i*40,840,36}; }
+Rectangle linhaDasOpcoes(int i) { return {300,320.0f+i*44,840,40}; }
 Rectangle setaEsquerda(int i) { Rectangle r=linhaDasOpcoes(i); return {r.x+470,r.y,50,r.height}; }
 Rectangle setaDireita(int i)  { Rectangle r=linhaDasOpcoes(i); return {r.x+r.width-60,r.y,50,r.height}; }
 
@@ -138,33 +137,31 @@ void desenharOpcoes(int cursor) {
         bool ativa=(i==cursor);
         if(i==OP_VOLTAR) { botao({r.x+270,r.y+5,300,40},"VOLTAR",ativa); continue; }
         painel(r,ativa?Color{52,66,96,255}:PAINEL2,ativa?OURO:Color{69,89,110,255});
-        texto(NOMES_DAS_LINHAS[i],r.x+26,r.y+7,22,ativa?OURO:TEXTO);
+        texto(NOMES_DAS_LINHAS[i],r.x+26,r.y+9,22,ativa?OURO:TEXTO);
         Color cor=ativa?TEXTO:APAGADO;
         if(i==OP_MUSICA || i==OP_EFEITOS || i==OP_AMBIENTE) {
             int nivel=(i==OP_MUSICA)?o.volumeMusica:(i==OP_EFEITOS)?o.volumeEfeitos:o.volumeAmbiente;
             desenharSeta(setaEsquerda(i),false,cor);
             desenharSeta(setaDireita(i),true,cor);
             for(int k=0;k<10;k++) {
-                Rectangle q={r.x+530+k*19.0f,r.y+10,14,17};
+                Rectangle q={r.x+530+k*19.0f,r.y+12,14,17};
                 if(k<nivel) DrawRectangleRec(q,ativa?OURO:CIANO); else DrawRectangleLinesEx(q,1.5f,{90,110,135,255});
             }
-            texto(std::to_string(nivel*10)+"%",r.x+730,r.y+7,22,cor);
+            texto(std::to_string(nivel*10)+"%",r.x+730,r.y+9,22,cor);
         } else if(i==OP_REVER) {
             std::string vistas=std::to_string(dicasVistas())+" de "+std::to_string((int)NUM_DICAS)+" já vistas";
-            textoCentro(vistas,r.x+660,r.y+8,20,cor);
+            textoCentro(vistas,r.x+660,r.y+10,20,cor);
         } else if(i==OP_ZERAR) {
             std::string vistas=std::to_string(especiesVistas())+" de "+std::to_string(especiesDoBestiario())+" espécies vistas";
-            textoCentro(vistas,r.x+660,r.y+8,20,cor);
+            textoCentro(vistas,r.x+660,r.y+10,20,cor);
         } else {
             std::string valor = i==OP_TELA ? (o.telaCheia?"SIM":"NÃO")
                               : i==OP_ZOOM ? NOMES_DO_ZOOM[o.zoomDoMapa]
                               : i==OP_TEXTO ? NOMES_DA_VELOCIDADE[o.velocidadeDoTexto]
-                              : i==OP_ANIMACAO ? (o.animacaoRapida?"RÁPIDAS":"NORMAIS")
-                              : i==OP_BATALHA ? (o.batalhaAutomatica?"AUTOMÁTICA":"MANUAL")
                               : (o.mostrarDicas?"LIGADAS":"DESLIGADAS");
             desenharSeta(setaEsquerda(i),false,cor);
             desenharSeta(setaDireita(i),true,cor);
-            textoCentro(valor,r.x+655,r.y+7,22,ativa?OURO:TEXTO);
+            textoCentro(valor,r.x+655,r.y+9,22,ativa?OURO:TEXTO);
         }
     }
     std::string rodape = avisoDasOpcoes.empty() ? EXPLICACOES[cursor] : avisoDasOpcoes;
@@ -211,8 +208,6 @@ void mudarOpcao(int linha,int passo,bool daVolta) {
         avisoDasOpcoes="Pronto! O bestiário foi zerado.";
         return;
     }
-    if(linha==OP_ANIMACAO) o.animacaoRapida=!o.animacaoRapida;
-    if(linha==OP_BATALHA) o.batalhaAutomatica=!o.batalhaAutomatica;
     if(linha==OP_DICAS) o.mostrarDicas=!o.mostrarDicas;
     if(linha==OP_REVER) {
         if(passo<0) return;

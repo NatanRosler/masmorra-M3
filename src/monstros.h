@@ -1,7 +1,8 @@
 // monstros.h
 // -----------------------------------------------------------------------------
 // Monstros: tipos (a "ficha" de cada espécie), o estado de cada monstro vivo
-// e a inteligência artificial que decide o que cada um faz no seu turno.
+// e a inteligência artificial que decide como cada um anda (os golpes ficam
+// em combate.cpp).
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -9,7 +10,7 @@
 #include <string>
 #include "mapa.h"
 #include "visao.h"
-#include "batalha.h"
+#include "golpes.h"
 
 struct Jogo;   // definido em jogo.h
 struct Andar;
@@ -19,7 +20,7 @@ struct Andar;
 // Características especiais (podem ser combinadas com |).
 const int RAPIDO   = 1;  // anda duas vezes mais rápido no mapa
 const int ERRATICO = 2;  // voa sem rumo: 1/3 das vezes se move ao acaso
-const int MEDROSO  = 4;  // foge (no mapa e na batalha) quando está com pouca vida
+const int MEDROSO  = 4;  // foge quando está com pouca vida
 const int EM_BANDO = 8;  // aparece em dupla (às vezes em trio)
 const int QUEBRA_CAIXAS = 16; // despedaça as caixas que encontra no caminho
 const int CHEFE    = 32; // o chefe final: só aparece no último andar
@@ -32,7 +33,6 @@ const int REMONTA      = 1024; // esqueleto: derrotado, se monta de novo uma vez
 const int ANDA_NA_LAVA = 2048; // salamandra: a lava não a queima
 const int MINI_CHEFE   = 4096; // v1.24: guarda a escada dos andares 3, 6, 9 e 12, na sala dele
 
-const int LINHAS_DA_ARTE = 7;
 
 struct TipoMonstro {
     const char* nome;      // "rato"
@@ -41,12 +41,11 @@ struct TipoMonstro {
     CorRGB cor;
     Elemento elemento;     // elemento "de fábrica" (na partida vale o sorteado)
     // Atributos-base: junto com o nível, definem os atributos de verdade
-    // (ver vidaPeloNivel e atributoPeloNivel em batalha.h).
+    // (ver vidaPeloNivel e atributoPeloNivel em golpes.h).
     int baseVida, baseAtaque, baseDefesa, baseVelocidade;
     int experienciaBase;   // quanto de experiência vale derrotá-lo
     int golpes[MAX_GOLPES];
     int numGolpes;
-    const char* arte[LINHAS_DA_ARTE]; // desenho para a tela de batalha
     int andarMinimo;       // em que andares aparece
     int andarMaximo;
     int frequencia;        // quanto maior, mais comum
@@ -76,7 +75,7 @@ struct Monstro {
     EstadoMonstro estado;
     int destinoX, destinoY;    // para onde está indo quando VAGANDO
     int turnosSemVerJogador;   // quando CACANDO: desiste depois de um tempo
-    int turnosSemBatalha;      // depois de uma fuga, demora a puxar briga de novo
+    int turnosDeTregua;        // depois de te derrotar, demora a puxar briga de novo
     bool carregaChave;         // deixa a chave da sala do tesouro ao ser derrotado
     int tempoAcumulado;        // milissegundos desde a última ação (tempo real)
     // v1.17 (no fim da struct: o save antigo lê só a parte de cima, ver salvar.cpp)
@@ -122,13 +121,13 @@ const int FOLGA_DOS_GUARDAS = 4;   // eles ficam 4 níveis abaixo dos outros mon
 void colocarGuardasDoChefe(Andar& andar, Elemento elementoDoOgro);
 int tipoDoOgro();
 
-// O chefe acompanha o jogador: no começo de cada batalha ele fica com o nível
+// O chefe acompanha o jogador: quando a luta começa ele fica com o nível
 // do jogador + 1 (nunca abaixo de NIVEL_MINIMO_DO_CHEFE). A vida que ele já
 // perdeu continua perdida (a fração da vida é mantida).
 const int NIVEL_MINIMO_DO_CHEFE = 28;   // v1.23: 13 andares (era 22 com 10)
 void ajustarNivelDoChefe(Monstro& chefe, int nivelDoJogador);
 
-// Golpes que o monstro usa na batalha: os da espécie, com um deles trocado
+// Golpes que o monstro usa na luta: os da espécie, com um deles trocado
 // pelo golpe do elemento sorteado.
 // "semBonus" (opcional, 2 casas): os golpes que foram trocados para o elemento
 // do monstro e que não ganham o bônus do próprio elemento (v1.24.1).
@@ -165,12 +164,12 @@ int vidaMaximaDoMonstro(const Monstro& m);
 // v1.33: a vida dos monstros no combate de ação, em % da vida da ficha.
 const int VIDA_NO_COMBATE_DE_ACAO = 200;
 // Sobe o nível dos monstros do andar que ficaram muito abaixo do jogador
-// (Dificuldade::folgaDeNivel). Chamada ao chegar no andar e antes de cada batalha.
+// (Dificuldade::folgaDeNivel). Chamada ao chegar no andar e ao subir de nível.
 void acompanharJogador(Jogo& jogo);
 
 // O tempo passou "ms" milissegundos no mapa: cada monstro age quando completa
-// o seu intervalo (ver intervaloDoMonstro). Se um monstro alcançar o jogador,
-// ele marca jogo.batalhaPendente e os outros esperam: a batalha começa.
+// o seu intervalo (ver intervaloDoMonstro): acorda, vaga, caça ou foge. Quem
+// já alcança o herói com um golpe fica parado (combate.cpp ataca).
 void agirMonstros(Jogo& jogo, int ms);
 
 // De quantos em quantos milissegundos o monstro age. Depende da velocidade

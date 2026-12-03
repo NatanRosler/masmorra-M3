@@ -15,7 +15,7 @@ struct Dificuldade {
     int ataqueDosMonstros;      // % do ataque normal dos monstros
     int lentidaoDosMonstros;    // % do intervalo entre os passos (maior = mais lentos)
     int danoDasArmadilhas;      // % da vida máxima que a armadilha tira
-    int experiencia;            // % da experiência ganha nas batalhas
+    int experiencia;            // % da experiência ganha derrotando monstros
     int vidas;                  // vidas no começo
     int pocoes;                 // poções de vida no começo
     int pontuacao;              // % da pontuação final (mais difícil vale mais)

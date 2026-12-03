@@ -11,14 +11,12 @@
 struct Opcoes {
     int volumeMusica;        // 0 a 10 (x 10%)
     int volumeEfeitos;       // 0 a 10 (x 10%)
-    bool telaCheia;          // só na versão gráfica (F11 também troca)
-    bool animacaoRapida;     // animações da batalha na metade do tempo
+    bool telaCheia;          // F11 também troca
     int zoomDoMapa;          // 0 = longe (casas de 24 px), 1 = normal (36), 2 = perto (48)
     int volumeAmbiente;      // 0 a 10: sons dos andares, das salas e os passos
-    int velocidadeDoTexto;
-    bool impossivelLiberado; // venceu o Difícil: o modo Impossível pode ser escolhido   // falas e história: 0 = lenta, 1 = normal, 2 = rápida, 3 = na hora
+    int velocidadeDoTexto;   // falas e história: 0 = lenta, 1 = normal, 2 = rápida, 3 = na hora
+    bool impossivelLiberado; // venceu o Difícil: o modo Impossível pode ser escolhido
     bool mostrarDicas;
-    bool batalhaAutomatica;  // v1.23.1: as frases comuns da batalha passam sozinhas (Enter adianta)
     bool dicaVista[NUM_DICAS];
 };
 
@@ -29,7 +27,3 @@ void salvarOpcoes();
 
 // Nos testes automáticos: nada é gravado em opcoes.txt.
 void naoGravarOpcoes();
-
-// Quanto tempo as teclas ficam travadas numa mensagem importante da batalha
-// (menor com as animações rápidas).
-int tempoDeLeituraMs();

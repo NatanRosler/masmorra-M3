@@ -182,7 +182,7 @@ inline const Sprite VIAJANTE = {{
     "................"
 }};
 
-// Mímico (batalha)
+// Mímico (o baú que morde)
 inline const Sprite MIMICO = {{
     "..KKKKKKKKKKKK..",
     ".KCCCCCCCCCCCCK.",

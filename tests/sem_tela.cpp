@@ -29,19 +29,15 @@ void alternarMapaInteiro() {}
 void mostrarDiario(const Jogo&) {}
 void mostrarConquistas(const Jogo*) {}
 void cenaDoMiniChefe(const Jogo&, int, bool) {}
-void falaDoChefeNaBatalha(const Jogo&, const Batalha&, int, const std::string&) {}
 void mostrarFinal(const Jogo&, const std::vector<std::string>&) {}
 void mudarZoomDoMapa(int) {}
 void mostrarBestiario(const Jogo*) {}
 void desenharHistorico(const Jogo&) {}
-void animarBatalha(const Jogo&, const Batalha&, int, int, int, int, int, bool, int) {}
 void efeitoNoMapa(const Jogo&, int, int, int, int) {}
 void desenharMorte(const Jogo&) {}
 void desenharCriacao(const Criacao&) {}
 void desenharPagina(const std::string&, const std::vector<std::string>&, const std::string&) {}
-void desenharBatalha(const Jogo&, const Batalha&) {}
 void desenharMenuEmCaixa(const std::string&, const std::vector<std::string>&, const std::string&, int) {}
-void forcarLimpezaDaTela() {}
 void desenharDica(const Jogo&, const std::string&, const std::string&, bool) {}
 void desenharAviso(const std::string&, const std::string&) {}
 

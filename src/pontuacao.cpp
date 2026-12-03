@@ -168,7 +168,7 @@ std::vector<std::string> textoComoJogar() {
         "Vidas: 5 no Fácil, 3 no Médio e no Difícil. Ao perder uma, você volta",
         "para a entrada do andar.",
         "",
-        "Andar: setas ou WASD (diagonais: Home, PgUp, End, PgDn). O mapa começa escuro",
+        "Andar: WASD ou setas (diagonais: Home, PgUp, End, PgDn). O mapa começa escuro",
         "e se revela conforme você explora. Escadas: ande para dentro delas.",
         "",
         "Combate no mapa: mire com o mouse e clique para usar o golpe. 1 a 4 (ou a roda",
@@ -200,7 +200,7 @@ std::vector<std::string> textoComoJogar() {
         "Força = dano   Constituição = vida e armadura",
         "Destreza = precisão e crítico   Agilidade = esquiva e velocidade",
         "",
-        "Caixas: empurre contra um monstro para atordoá-lo (ele perde a 1a rodada).",
+        "Caixas: empurre contra um monstro para deixá-lo tonto por um instante.",
         "Quebradas, elas podem soltar poções, armas, cristais e moedas.",
         "",
         "Moedas: ganhe derrotando monstros, subindo de nível e quebrando caixas.",
@@ -211,7 +211,7 @@ std::vector<std::string> textoComoJogar() {
         "cada arma, escudo ou pergaminho de reserva). Cheia? Troque no chão.",
         "A Mochila de Couro aumenta para 16 itens (e +1 em cada limite).",
         "",
-        "OPÇÕES (no menu ou no Esc): volumes, tela cheia (F11), animações e dicas.",
+        "OPÇÕES (no menu ou no Esc): volumes, tela cheia (F11), zoom, texto e dicas.",
     };
 }
 
@@ -219,7 +219,7 @@ std::vector<std::string> textoDosItens() {
     return {
         "POÇÕES (uso único)",
         "  Poção de Vida: cura metade da vida   Poção Grande: cura toda a vida",
-        "  Antídoto: tira veneno, sono e paralisia   Éter: recupera os PP",
+        "  Antídoto: tira veneno, fogo e paralisia   Éter: todos os golpes prontos na hora",
         "",
         "ARMAS (equipar: + ataque)",
         "  Adaga, Espada Curta, Machado, Espada Longa",
@@ -227,7 +227,7 @@ std::vector<std::string> textoDosItens() {
         "",
         "ESCUDOS (equipar: + defesa e chance de bloquear)",
         "  Madeira, Ferro e Torre (o de torre deixa você mais lento)",
-        "  Golpe Escudo: 30% sem escudo, 45% madeira, 60% ferro, 75% torre",
+        "  Com o golpe Escudo (4 segundos): 30% sem escudo, 45% madeira, 60% ferro, 75% torre",
         "  Sozinho (sem usar o golpe): 5% madeira, 8% ferro, 12% torre",
         "",
         "CRISTAIS (bônus permanente ao pegar)",
@@ -241,7 +241,7 @@ std::vector<std::string> textoDosItens() {
         "SUPORTE",
         "  Mochila de Couro: 16 itens na mochila e +1 em cada limite (para sempre)",
         "  Lanterna: +2 no raio de luz, para ver mais longe (para sempre)",
-        "  Bomba de Fumaça: fuga garantida da batalha (menos do chefe e da arena)",
+        "  Bomba de Fumaça: os monstros perdem você de vista por 5 segundos",
         "  Pergaminho do Mapa: mostra o andar inteiro no mapa",
         "  (a mochila e a lanterna vêm do tesouro, do baú dourado ou do Garro)",
         "",

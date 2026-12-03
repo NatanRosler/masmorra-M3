@@ -35,7 +35,10 @@ static const char* ARQUIVO_TEMPORARIO = "save.tmp";
 // Versão 8 (v1.24): cada andar guarda a sala do chefe e os enfeites dela.
 // Nos saves antigos, os andares já criados ficam sem sala (como eram).
 // Versão 9 (v1.26): no fim, as conquistas ganhas na partida.
-static const int VERSAO_DO_SAVE = 9;
+// Versão 10 (v1.35): o jogador não tem mais PP (a luta é de ação: cada golpe
+// tem um tempo de recarga). Nos saves antigos, os PP são lidos e descartados,
+// e a vida dos monstros dobra (no combate de ação eles têm o dobro de vida).
+static const int VERSAO_DO_SAVE = 10;
 static const char ASSINATURA[8] = { 'M', 'A', 'S', 'M', 'O', 'R', 'R', 'A' };
 
 // =============================================================================
@@ -89,7 +92,7 @@ struct Leitor {
 // valor padrão.
 struct MonstroAntigo {
     bool vivo; int tipo; int x, y; int nivel; int vida; Elemento elemento; int atordoadoMs;
-    EstadoMonstro estado; int destinoX, destinoY; int turnosSemVerJogador; int turnosSemBatalha;
+    EstadoMonstro estado; int destinoX, destinoY; int turnosSemVerJogador; int turnosDeTregua;
     bool carregaChave; int tempoAcumulado;
 };
 struct NpcAntigo {
@@ -156,7 +159,6 @@ static void gravarJogador(Gravador& g, const Jogador& j) {
     g.bruto(j.experiencia);
     g.bruto(j.vida);
     g.bruto(j.golpes);
-    g.bruto(j.pp);
     g.bruto(j.numGolpes);
     g.bruto(j.mochila);
     // Ponteiros não podem ir para o arquivo: grava o número do item (-1 = nada).
@@ -186,7 +188,10 @@ static void lerJogador(Leitor& l, Jogador& j, int versao) {
     l.bruto(j.experiencia);
     l.bruto(j.vida);
     l.bruto(j.golpes);
-    l.bruto(j.pp);
+    if (versao < 10) {   // os PP de antes da v1.35: lidos e descartados
+        int pp[MAX_GOLPES];
+        l.bruto(pp);
+    }
     l.bruto(j.numGolpes);
     if (versao >= 6) {
         l.bruto(j.mochila);
@@ -430,6 +435,14 @@ bool carregarPartida(Jogo& jogo) {
     if (!l.ok || !l.arquivo.read(fim, sizeof(fim))) return false;
     for (int i = 0; i < 8; i++) if (fim[i] != ASSINATURA[i]) return false;
     if (!jogo.andares[jogo.andar - 1].gerado && !(versao < 6 && jogo.andar >= 7)) return false;
+    if (versao < 10) {
+        // Antes da v1.33 os monstros tinham metade da vida de agora.
+        for (int a = 0; a < NUM_ANDARES; a++)
+            for (int i = 0; i < jogo.andares[a].numMonstros; i++) {
+                Monstro& m = jogo.andares[a].monstros[i];
+                if (m.vivo) m.vida = std::min(vidaMaximaDoMonstro(m), m.vida * VIDA_NO_COMBATE_DE_ACAO / 100);
+            }
+    }
     if (versao < 3) {
         // As espécies mudaram de número: na versão 1 a tabela acabava no
         // chefe (índice 9); na 2, vinham o mímico (9) e o chefe (10); na 3,
@@ -538,15 +551,12 @@ bool carregarPartida(Jogo& jogo) {
     // O que não vai para o arquivo volta ao normal.
     jogo.comMonstros = true;
     jogo.modoAutomatico = false;
-    jogo.batalhaPendente = -1;
     jogo.esperaDoJogadorMs = 0;
     jogo.descansando = false;
     jogo.furtivo = false;
     jogo.furtivoLigado = false;
-    jogo.ataqueSurpresa = -1;
     jogo.msDeDescanso = 0;
     jogo.segundosDeDescanso = 0;
-    jogo.rodadasDaUltimaBatalha = 0;
     jogo.morto = false;
     jogo.venceu = false;
     jogo.causaDaMorte = "";

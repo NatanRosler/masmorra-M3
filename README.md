@@ -65,8 +65,8 @@ também uma versão de terminal (`src/console/`), que saiu na v1.32.
 
 ```
 src/
-├── aleatorio, batalha, gerador, itens, jogo,
-│   mapa, monstros, visao (.cpp/.h)   lógica do jogo
+├── aleatorio, combate, golpes, gerador, itens,
+│   jogo, mapa, monstros, visao (.cpp/.h)   lógica do jogo
 ├── tela.h, terminal.h, som.h         o que a lógica pede para a parte gráfica
 ├── grafico/                          janela 2D (raylib): desenho, som, teclado
 tests/                                testes automáticos (sem_tela.cpp: tela de mentira)
@@ -79,18 +79,18 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `src/gerador.h/.cpp` | Geração dos andares (salas, cavernas, atalhos, escadas, tochas) |
 | `src/visao.h/.cpp` | Campo de visão (shadowcasting) e iluminação |
 | `src/monstros.h/.cpp` | Espécies, povoamento dos andares e inteligência dos monstros |
-| `src/batalha.h/.cpp` | Batalha em turnos: golpes, elementos, status, dano, experiência |
+| `src/golpes.h/.cpp` | Os golpes (elemento, poder, precisão, recarga, efeito), os 10 elementos e a tabela de eficácia, os status e os golpes que cada elemento aprende (v1.35; antes ficavam em `batalha`) |
 | `src/itens.h/.cpp` | Itens: espalhar, sala do tesouro, pegar, usar e equipar |
 | `src/aleatorio.h/.cpp` | Números aleatórios com semente (xorshift32) |
 | `src/personagem.cpp` | Criação do personagem (nome, elemento, cor, atributos) e ficha (tecla C) |
 | `src/cenario.h/.cpp` | Armadilhas escondidas e caixas que se empurram (mapa que muda) |
 | `src/npcs.h/.cpp` | Personagens que conversam (falas em balões, com o herói respondendo), ajudam e mudam o mapa |
 | `src/dicas.h/.cpp` | Dicas: a caixa que explica cada novidade na primeira vez (e quando cada uma aparece) |
-| `src/opcoes.h/.cpp` | Opções (volumes de música, efeitos e ambiente, tela cheia, zoom, animações, velocidade do texto, batalha automática, dicas) gravadas em `opcoes.txt` |
+| `src/opcoes.h/.cpp` | Opções (volumes de música, efeitos e ambiente, tela cheia, zoom, velocidade do texto, dicas) gravadas em `opcoes.txt` |
 | `src/bestiario.h/.cpp` | Bestiário: monstros já vistos e vencidos, gravado em `bestiario.txt` (v1.18) |
 | `src/salas.h/.cpp` | Salas especiais: fonte, altar de sangue, baú dourado (mímico), arena e o viajante perdido |
 | `src/acao.h/.cpp` | Combate de ação (v1.29): formato, alcance, recarga e dano de cada golpe no mapa |
-| `src/combate.h/.cpp` | Combate de ação no solo (v1.33): golpes do herói e dos monstros no mapa, marcas vermelhas, projéteis, status em tempo real, rolamento, experiência |
+| `src/combate.h/.cpp` | Combate de ação no solo (v1.33): golpes do herói e dos monstros no mapa, marcas vermelhas, projéteis, dano, status em tempo real, rolamento, experiência e as lutas dos chefes (fúria, guardas, v1.34) |
 | `src/grafico/golpes_no_mapa.h/.cpp` | Animações dos golpes no mapa (v1.30), no formato da área de cada golpe |
 | `src/diario.h/.cpp` | Diário (tecla J): missões do andar, missão principal e anotações do que as pessoas contaram (v1.26) |
 | `src/conquistas.h/.cpp` | As 19 conquistas, gravadas em `conquistas.txt`, e quando cada uma é ganha (v1.26) |
@@ -102,7 +102,7 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `src/pontuacao.h/.cpp` | Pontuação, ranking em arquivo (`ranking.txt`) e textos do menu |
 | `src/dificuldade.h/.cpp` | Tabela das dificuldades (Fácil, Médio, Difícil e Impossível, este trancado até vencer o Difícil) |
 | `src/grafico/main.cpp` | Laço principal da versão gráfica, menu e pausa |
-| `src/grafico/tela_grafica.cpp` | Desenho do mapa em tela cheia, cartões do canto, bestiário e batalha em 2D (golpes com elemento, poder, PP e eficácia desde a v1.27) |
+| `src/grafico/tela_grafica.cpp` | Desenho do mapa em tela cheia, cartões do canto, bestiário, mochila e o combate no mapa (marcas, números, barra de golpes com recarga, barra do chefe) |
 | `src/grafico/terminal_raylib.cpp` | Teclado, mouse e janela (raylib) |
 | `src/grafico/menu_principal.cpp` | Menu principal e menu de pausa |
 | `src/grafico/visual.cpp/.h` | Cores, fontes, painéis, barras e o ícone da janela |
@@ -113,15 +113,14 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `src/grafico/sprites.h`, `extra_sprites.h` | Personagens em pixel art (16 x 16) |
 | `src/som.h`, `src/grafico/audio.cpp` | Sons, músicas, vozes, ambientes e passos, gerados no código (sem arquivos de áudio) |
 | `src/grafico/sintese.cpp/.h` | "Instrumentos" dos ambientes e efeitos: ruído filtrado, harpa, sinos e reverb (v1.21) |
-| `src/grafico/golpes_visuais.cpp/.h` | Animação de cada tipo de golpe e desenho dos estados no lutador (v1.23) |
 | `src/grafico/icones_elementos.h` | Símbolo de cada um dos 10 elementos (v1.23) |
 | `src/grafico/chefes_sprites.h` | Desenhos dos 4 mini-chefes (o Golem tem 2) (v1.24) |
-| `src/grafico/fundos_batalha.h` | Fundo da batalha de cada sala de chefe (v1.24) |
-| `tests/combate_test.cpp` | Testes do combate de ação no solo (v1.33) |
+| `tests/combate_test.cpp` | Testes do combate de ação no solo (v1.33) e das lutas dos chefes (v1.34) |
+| `tests/equilibrio.cpp` | Teste de equilíbrio (v1.35): um bot joga as 13 fases em cada dificuldade e conta onde perde as vidas |
 | `tests/sem_tela.cpp` | Para os testes automáticos: as funções de tela, teclado e som sem fazer nada (sem abrir janela) |
 
 Mais detalhes:
-- [docs/COMO_FUNCIONA.md](docs/COMO_FUNCIONA.md): como cada parte da lógica funciona (geração, visão, monstros, batalha, itens, equilíbrio).
+- [docs/COMO_FUNCIONA.md](docs/COMO_FUNCIONA.md): como cada parte da lógica funciona (geração, visão, monstros, combate, itens, equilíbrio).
 - [docs/GUIA_DE_EDICAO.md](docs/GUIA_DE_EDICAO.md): como mudar desenhos, cores e textos da versão gráfica.
 
 ## Como compilar
@@ -173,7 +172,7 @@ publicar → Run workflow**.
 - [x] **2. Geração procedural**: salas, cavernas, atalhos, 13 andares (eram 10 até a v1.22), escadas, semente
 - [x] **3. Visão**: campo de visão, iluminação, tochas, memória do mapa, câmera
 - [x] **4. Monstros**: 9 espécies, estados, perseguição por BFS e rastro de cheiro
-- [x] **4b. Batalha em turnos**: golpes com PP, elementos, status, níveis, 3 vidas, até 3 inimigos; o menu de golpes mostra elemento, poder, PP e se o golpe é eficaz contra o monstro (v1.27)
+- [x] **4b. Combate**: golpes com elemento, poder, alcance e recarga, status, níveis e vidas; desde a v1.33 a luta é de ação, no próprio mapa (mira com o mouse, marcas vermelhas dos monstros, rolamento). A batalha em turnos (com PP) saiu na v1.35
 - [x] **5. Itens**: poções, armas, escudos, cristais, pergaminhos, chave e sala do tesouro
 - [x] **Versão gráfica 2D**: janela com raylib, pixel art, menu principal e pausa
 - [x] **6. Personagem**: criação (nome, elemento, cor, 5 pontos), 1 ponto por nível (Força, Constituição, Destreza, Agilidade) e elementos dos monstros sorteados a cada partida
@@ -193,15 +192,15 @@ publicar → Run workflow**.
 | Menu: como jogar, itens, pontuação | `menu_principal.cpp`, textos em `pontuacao.cpp` |
 | Movimento em todas as direções, paredes | `jogo.cpp` (`moverJogador`), `mapa.cpp` (`podeMover`) |
 | Inimigos diferentes, aleatórios e que perseguem | `monstros.cpp` (estados, BFS, cheiro) |
-| Vitória: último andar + chefe final | `monstros.cpp` (`colocarChefe`), `jogo.cpp` (`resolverBatalha`) |
+| Vitória: último andar + chefe final | `monstros.cpp` (`colocarChefe`), `jogo.cpp` (`monstroDerrotado`) |
 | Itens, chave e porta, poções | `itens.cpp` |
 | Derrota com vida 0 | `jogo.cpp` (`desmaiar`) |
 | Mapa escuro que se revela | `visao.cpp`, `Andar::descoberto` |
-| Sistema de batalha | `batalha.cpp` |
+| Sistema de combate | `combate.cpp` (luta no mapa), `golpes.cpp` (golpes, elementos, status), `acao.cpp` (formato e alcance) |
 | Pontuação e vida na tela | HUD em `tela_grafica.cpp`; fórmula em `pontuacao.cpp` |
 | Armadilhas | `cenario.cpp` |
-| Experiência e níveis | `batalha.cpp` (`ganharExperiencia`) |
-| Atributos distribuíveis e seus efeitos | `personagem.cpp`, `jogo.cpp` (`recalcularAtributos`), `batalha.cpp` (precisão, esquiva, crítico) |
+| Experiência e níveis | `combate.cpp` (`ganharExperiencia`), `golpes.cpp` (golpes de cada nível) |
+| Atributos distribuíveis e seus efeitos | `personagem.cpp`, `jogo.cpp` (`recalcularAtributos`), `combate.cpp` (precisão, esquiva, crítico) |
 | História, final e NPCs | `pontuacao.cpp` (`textoDaHistoria`, `textoDoFinal`, `falasDoChefe`), `npcs.cpp` |
 | Mapa que muda (NPC, monstros, jogador) | `npcs.cpp` (porta), `cenario.cpp` (caixas, armadilhas) |
 | Chefe final | `monstros.cpp` (Senhor das Profundezas) |

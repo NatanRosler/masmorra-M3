@@ -6,6 +6,7 @@
 #include "tela.h"
 #include "dificuldade.h"
 #include "loja.h"
+#include "combate.h"
 
 // -----------------------------------------------------------------------------
 // COLOCAR CAIXAS E ARMADILHAS
@@ -127,6 +128,7 @@ void armadilhaPegaJogador(Jogo& jogo) {
         if (j.vida <= 0) {
             j.vida = 0;
             desmaiar(jogo, "queimado pela lava");
+            Combate::depoisDoDesmaio(jogo);   // a luta (e o portão do chefe) recomeça do zero
             return;
         }
     }
@@ -143,6 +145,7 @@ void armadilhaPegaJogador(Jogo& jogo) {
         if (j.vida <= 0) {
             j.vida = 0;
             desmaiar(jogo, "ferido por uma armadilha de espinhos");
+            Combate::depoisDoDesmaio(jogo);   // a luta (e o portão do chefe) recomeça do zero
             return;
         }
     }
@@ -236,7 +239,7 @@ bool empurrarCaixa(Jogo& jogo, int dx, int dy) {
     int destinoX = caixaX + dx, destinoY = caixaY + dy;
 
     // Um monstro logo atrás da caixa: ela bate nele, se despedaça e o deixa
-    // atordoado (parado por alguns segundos e tonto se a batalha começar).
+    // atordoado (parado por alguns segundos).
     int alvo = dentroDoMapa(destinoX, destinoY) ? monstroEm(andar, destinoX, destinoY) : -1;
     if ((dx == 0 || dy == 0) && alvo >= 0) {
         Monstro& m = andar.monstros[alvo];

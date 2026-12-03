@@ -1,29 +1,29 @@
 // acao.h
 // -----------------------------------------------------------------------------
-// v1.29: COMBATE DE AÇÃO. Os golpes saem na hora, na direção para onde o herói
-// está olhando, e cada tipo de golpe tem o seu formato e alcance no mapa:
+// v1.29: COMBATE DE AÇÃO. Os golpes saem na hora, na direção da mira (no
+// solo, o mouse), e cada tipo de golpe tem o seu formato e alcance no mapa:
 //
 //   corte e mordida  um leque curto na frente
 //   impacto          um soco à frente (Investida e Ataque Rápido avançam; os
 //                    de área, como o Terremoto, são um anel em volta)
 //   projétil         voa em linha reta e para no primeiro monstro ou parede
-//   coluna           surge do chão alguns passos à frente
+//   coluna           surge do chão alguns passos à frente (no solo, no cursor)
 //   feixe            uma linha que atravessa todos até a parede
 //   chicote          uma linha longa e fina que pega o primeiro
 //   nuvem            um cone na frente
-//   relâmpago        cai no monstro mais perto à frente
+//   relâmpago        cai no monstro mais perto à frente (no solo, no cursor)
 //   grito e espiral  um anel em volta / um cone curto (golpes sem dano)
 //
-// Este arquivo só tem a lógica (sem desenho), para servir ao modo cooperativo
-// e, no futuro, ao solo. As medidas são em CASAS do mapa.
+// Este arquivo só tem a lógica (sem desenho): o solo (combate.cpp) e o modo
+// cooperativo usam. As medidas são em CASAS do mapa.
 // -----------------------------------------------------------------------------
 #pragma once
-#include "batalha.h"
+#include "golpes.h"
 #include "mapa.h"
 
 namespace Acao {
 
-// Mesma ordem de GolpesVisuais::Forma (o desenho de cada golpe na batalha).
+// O formato de cada golpe (o desenho dele no mapa está em golpes_no_mapa.cpp).
 enum Forma {
     F_IMPACTO, F_CORTE, F_MORDIDA, F_PROJETIL, F_COLUNA, F_FEIXE,
     F_CHICOTE, F_NUVEM, F_RELAMPAGO, F_GRITO, F_ESPIRAL
@@ -51,8 +51,8 @@ struct Alcance {
 };
 Alcance alcanceDoGolpe(int golpe);
 
-// Tempo até poder usar o golpe de novo (segundos). O PP vira recarga: golpe
-// com pouco PP (os fortes) demora mais para voltar.
+// Tempo até poder usar o golpe de novo, em segundos (a coluna "recarga" da
+// tabela de golpes.cpp: os golpes fortes demoram mais para voltar).
 float recargaDoGolpe(int golpe);
 
 // Tempo que um MONSTRO fica se preparando (com a área marcada no chão) antes

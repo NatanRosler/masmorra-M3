@@ -43,12 +43,12 @@ Evite usar nomes próprios `RED`, `GREEN` ou `GOLD` para novas variáveis. Esses
 Abra `src/grafico/menu_principal.cpp` e encontre:
 
 ```cpp
-const char* NOMES_DAS_OPCOES[NUM_OPCOES] = {"CONTINUAR","NOVO JOGO","COMO JOGAR","ITENS","PONTUAÇÃO","BESTIÁRIO","OPÇÕES","SAIR"};
+const char* NOMES_DAS_OPCOES[NUM_OPCOES] = {"CONTINUAR","NOVO JOGO","MULTIPLAYER","COMO JOGAR","ITENS","PONTUAÇÃO","BESTIÁRIO","CONQUISTAS","OPÇÕES","SAIR"};
 ```
 
 Você pode trocar `NOVO JOGO` por `INICIAR AVENTURA` sem mexer nas regras. **Não mude a quantidade nem a ordem** das opções sem ajustar também o código que trata cada seleção.
 
-O menu de batalha está desenhado em `src/grafico/tela_grafica.cpp` dentro de `telaBatalha()`, mas as regras e opções de verdade continuam em `src/batalha.cpp`. Modifique o desenho e os rótulos visuais, não as regras.
+A barra de golpes da luta está desenhada em `src/grafico/tela_grafica.cpp` (`CombateNaTela::barraDeGolpes`), mas as regras de verdade ficam em `src/combate.cpp` e `src/golpes.cpp`. Modifique o desenho e os rótulos visuais, não as regras.
 
 ## 4. Como os mapas continuam surgindo conforme você anda
 
@@ -71,11 +71,11 @@ Para mudar a aparência de um item, procure dentro de `tile()` a parte que compa
 
 Para mudar um boneco de inimigo, edite `src/grafico/sprites.h` ou `src/grafico/extra_sprites.h`. A função `imagemMonstro()` escolhe o desenho pelo tipo original de monstro.
 
-## 6. Onde está a batalha 2D
+## 6. Onde está o desenho da luta
 
-Em `src/grafico/tela_grafica.cpp`, a função `telaBatalha()` desenha o herói de um lado, os inimigos do outro, as barras de vida e os botões. Em `src/batalha.cpp`, o original continua calculando dano, crítico, efeitos, turnos e experiência.
+A luta acontece no próprio mapa (desde a v1.33). Em `src/grafico/tela_grafica.cpp`, a parte `CombateNaTela` desenha as marcas vermelhas dos monstros (`desenharMarcas`), os números de dano, a barra de golpes embaixo (`barraDeGolpes`) e a barra de vida do chefe no alto (`barraDoChefe`); as animações de cada golpe ficam em `src/grafico/golpes_no_mapa.cpp`. Quem calcula o dano, o crítico, os efeitos e a experiência é `src/combate.cpp` (com a tabela dos golpes em `src/golpes.cpp`).
 
-Quando você escolhe LUTAR, o botão envia uma escolha ao sistema original. É por isso que o visual pode mudar sem reescrever os combates.
+A tela só lê os eventos que o combate deixa (golpe, dano, errou, cura, status...). É por isso que o visual pode mudar sem reescrever as regras.
 
 ## 7. Como testar mudanças
 

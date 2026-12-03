@@ -2,14 +2,14 @@
 #include "jogo.h"
 #include "npcs.h"
 #include "salas.h"
-#include "batalha.h"
+#include "golpes.h"
 #include "bestiario.h"
 #include "som.h"
 #include <fstream>
 #include <string>
 
 const FichaDaConquista CONQUISTAS[NUM_CONQUISTAS] = {
-    { "primeiros_passos", "Primeiros passos",       "Vencer a primeira batalha",                              GRUPO_JORNADA },
+    { "primeiros_passos", "Primeiros passos",       "Derrotar o primeiro monstro",                            GRUPO_JORNADA },
     { "rei_deposto",      "Rei deposto",            "Vencer o Rei Goblin",                                    GRUPO_JORNADA },
     { "fim_do_ninho",     "Fim do ninho",           "Vencer a Rainha Aranha",                                 GRUPO_JORNADA },
     { "ossos_no_chao",    "Ossos no chão",          "Vencer o Necromante",                                    GRUPO_JORNADA },

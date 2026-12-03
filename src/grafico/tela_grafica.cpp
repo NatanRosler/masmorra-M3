@@ -1,10 +1,10 @@
 // CAMADA VISUAL 2D. Usa o Jogo original como fonte dos dados. Nenhuma regra
-// de movimento, batalha, visão, inventário ou IA foi refeita aqui.
+// de movimento, luta, visão, inventário ou IA foi refeita aqui.
 #include "tela.h"
 #include "terminal.h"
 #include "visual.h"
 #include "jogo.h"
-#include "batalha.h"
+#include "golpes.h"
 #include "itens.h"
 #include "monstros.h"
 #include "pontuacao.h"
@@ -16,7 +16,6 @@
 #include "salas_sprites.h"
 #include "monstros_sprites.h"
 #include "chefes_sprites.h"
-#include "fundos_batalha.h"
 #include "sala_do_chefe.h"
 #include "diario.h"
 #include "conquistas.h"
@@ -25,7 +24,6 @@
 float portaoDescendo = 1.0f;
 #include "tema.h"
 #include "icones_elementos.h"
-#include "golpes_visuais.h"
 #include "golpes_no_mapa.h"
 #include "combate.h"
 #include "efeitos.h"
@@ -37,7 +35,7 @@ float portaoDescendo = 1.0f;
 #include <string>
 #include <vector>
 
-// v1.27: o menu de golpes da batalha usa o texto do efeito da mochila.
+// O texto do efeito de cada golpe (da mochila), usado também na lista de golpes.
 namespace Mochila { std::string efeitoDoGolpe(const Golpe& g); }
 
 namespace {
@@ -86,12 +84,6 @@ Color corDaDificuldade(int d) {
     return OURO;
 }
 
-// "o chacal A" -> "Chacal A" (nome do lutador sem o artigo, para os painéis).
-std::string semArtigo(std::string nome) {
-    if (nome.size() > 2 && (nome.rfind("o ",0)==0 || nome.rfind("a ",0)==0)) nome = nome.substr(2);
-    if (!nome.empty() && nome[0]>='a' && nome[0]<='z') nome[0]=(char)(nome[0]-'a'+'A');
-    return nome;
-}
 std::string emMaiusculas(std::string s) {
     for (size_t i=0;i<s.size();i++) {
         unsigned char c=(unsigned char)s[i];
@@ -156,7 +148,7 @@ void desenharSprite(const Sprite& sp,float x,float y,float pixel,float iluminaca
     sprite(sp.data(),x,y,pixel,iluminacao,alfa);
 }
 // Identificação de cada tela, para o escurecimento ao trocar de uma para outra.
-enum IdDaTela { TELA_MAPA = 1, TELA_BATALHA, TELA_CRIACAO, TELA_MORTE, TELA_AVISO, TELA_PAGINA = 100 };
+enum IdDaTela { TELA_MAPA = 1, TELA_CRIACAO, TELA_MORTE, TELA_AVISO, TELA_PAGINA = 100 };
 // Etiqueta colorida com o nome do elemento (ex.: [ FOGO ]).
 // v1.23: com o símbolo do elemento antes do nome.
 float etiquetaDeElemento(int elemento,float x,float y,float tam=16) {
@@ -168,14 +160,6 @@ float etiquetaDeElemento(int elemento,float x,float y,float tam=16) {
     iconeDoElemento(elemento,x+8,y+(tam+8-icone*9)/2,icone);
     textoCentro(nome,x+8+icone*9+(w-8-icone*9)/2,y+3,tam,TEXTO);
     return w;
-}
-void etiquetaDeStatus(int status,float x,float y) {
-    if (status==SEM_STATUS) return;
-    const char* nomes[]={"","ENVENENADO","DORMINDO","PARALISADO","QUEIMADO","CONGELADO","OFUSCADO","ATORDOADO","PRESO"};
-    Color cores[]={TEXTO,{185,95,215,255},{120,150,230,255},{235,200,70,255},{255,130,60,255},{150,220,255,255},
-                   {255,240,190,255},{255,210,90,255},{215,220,230,255}};
-    DrawRectangleRounded({x,y,128,24},0.5f,6,multiplicar(cores[status],0.4f));
-    textoCentro(nomes[status],x+64,y+3,15,cores[status]);
 }
 
 // Cor da célula sob a luz: a claridade escurece e a COR da luz tinge
@@ -2190,35 +2174,33 @@ bool faixaBotao(const std::string& txt,Rectangle r,bool sel,int indice=-1,int cu
     if(indice>=0) registrarOpcao(r,indice,cursor);
     return sel&&chegou;   // v1.27: o texto por cima pode ficar escuro (sobre o ouro)
 }
-// ---- Golpes na batalha (v1.27) ----
-// Cada golpe mostra o elemento, a força (em barrinhas), o PP e se é forte ou
-// fraco contra o monstro; o marcado aparece em detalhes à esquerda.
+// ---- Golpes (v1.27; v1.35: sem a batalha por turnos) ----
+// Cada golpe mostra o elemento, a força (em barrinhas), o tempo de recarga e o
+// formato no mapa. Usado na tela de escolher qual golpe esquecer.
 
-// A eficácia do golpe contra os inimigos que ainda lutam: 4 (super), 2
-// (normal), 1 (pouco), 0 (não afeta) ou -1 se muda de um inimigo para outro.
-int eficaciaContraTodos(const Batalha& b,const Golpe& g) {
-    int e=-2;
-    for(int i=0;i<b.numInimigos;i++) {
-        if(!b.naLuta[i]) continue;
-        int x=eficacia((Elemento)g.elemento,(Elemento)b.inimigos[i].elemento);
-        if(e==-2) e=x; else if(e!=x) return -1;
+// O formato do golpe no mapa, em poucas palavras (acao.h).
+std::string formatoDoGolpe(int golpe) {
+    if(Combate::golpeEmSiMesmo(golpe)) return "em você";
+    Acao::Alcance a=Acao::alcanceDoGolpe(golpe);
+    switch(a.forma) {
+        case Acao::F_CORTE: return "corte à frente";
+        case Acao::F_MORDIDA: return "mordida à frente";
+        case Acao::F_PROJETIL: return "projétil";
+        case Acao::F_COLUNA: return "coluna no cursor";
+        case Acao::F_FEIXE: return "feixe em linha";
+        case Acao::F_CHICOTE: return "chicote longo";
+        case Acao::F_NUVEM: return "nuvem em cone";
+        case Acao::F_RELAMPAGO: return "relâmpago no cursor";
+        case Acao::F_GRITO: return "grito em volta";
+        case Acao::F_ESPIRAL: return "espiral à frente";
+        default: return a.area==Acao::A_CIRCULO && a.distancia<=0 ? "em volta" : a.avanco>0 ? "avança e bate" : "soco à frente";
     }
-    return e<0?2:e;
 }
-// O selo de eficácia (nada quando é normal).
-void seloDeEficacia(int efic,float x,float y,float tam,bool sobreOuro) {
-    const char* t=nullptr; Color c=APAGADO;
-    if(efic==4) { t="SUPER EFICAZ x2"; c={90,220,120,255}; }
-    else if(efic==1) { t="pouco eficaz x½"; c={255,150,70,255}; }
-    else if(efic==0) { t="não afeta x0"; c={150,155,170,255}; }
-    else if(efic==-1) { t="depende do alvo"; c={150,175,210,255}; }
-    if(!t) return;
-    float w=larguraDoTexto(t,tam)+18, h=tam+8;
-    Color fundo=sobreOuro?multiplicar(c,0.45f):multiplicar(c,0.22f);
-    Color letra=sobreOuro?Color{20,20,24,255}:c;
-    if(sobreOuro) { fundo=c; fundo.a=200; }
-    DrawRectangleRounded({x,y,w,h},0.5f,6,fundo);
-    texto(t,x+9,y+3,tam,letra);
+// Segundos com vírgula: 1,1 s.
+std::string emSegundos(float s) {
+    std::string t=TextFormat("%.1f s",s);
+    for(char& c:t) if(c=='.') c=',';
+    return t;
 }
 // Força do golpe em 5 barrinhas (como sinal de celular): 1 a cada 20 de poder.
 void barrinhasDePoder(int poder,float x,float base,Color cheia,Color vazia) {
@@ -2228,8 +2210,9 @@ void barrinhasDePoder(int poder,float x,float base,Color cheia,Color vazia) {
         DrawRectangleRec({x+k*7.0f,base-h,5,h},k<cheias?cheia:vazia);
     }
 }
-// Uma linha do menu de golpes.
-void linhaDoGolpe(const Batalha* b,const Golpe& g,int pp,Rectangle r,bool sel,int indice,int cursor) {
+// Uma linha da lista de golpes.
+void linhaDoGolpe(int golpe,Rectangle r,bool sel,int indice,int cursor) {
+    const Golpe& g=GOLPES[golpe];
     sel=faixaBotao("",r,sel,indice,cursor,20);
     Color letra=sel?FUNDO:TEXTO, fraca=sel?Color{70,58,30,255}:APAGADO;
     iconeDoElemento(g.elemento,r.x+12,r.y+(r.height-27)/2,3.0f);
@@ -2240,26 +2223,19 @@ void linhaDoGolpe(const Batalha* b,const Golpe& g,int pp,Rectangle r,bool sel,in
         texto(std::to_string(g.poder),px+40,meio-10,18,letra);
     } else texto("efeito",px,meio-9,15,fraca);
     float qx=r.x+352;
-    if(g.ppMaximo>0) {
-        texto("PP",qx,meio-8,12,fraca);
-        std::string t=std::to_string(pp)+"/"+std::to_string(g.ppMaximo);
-        texto(t,qx+22,meio-11,17,pp==0?PERIGO:letra);
-        float f=std::clamp((float)pp/g.ppMaximo,0.0f,1.0f);
-        DrawRectangleRounded({qx+22,meio+9,56,5},0.5f,4,sel?Color{200,160,70,255}:Color{40,52,78,255});
-        if(f>0) DrawRectangleRounded({qx+22,meio+9,std::max(5.0f,56*f),5},0.5f,4,f<0.25f?PERIGO:(sel?Color{40,90,110,255}:CIANO));
-    } else texto("PP sem limite",qx,meio-9,14,fraca);
-    if(b && g.poder>0) seloDeEficacia(eficaciaContraTodos(*b,g),r.x+r.width-150,meio-11,13,sel);
-    if(!b) {   // sem inimigos para comparar: o efeito do golpe no lugar do selo
-        std::string ef=Mochila::efeitoDoGolpe(g);
-        float cabe=r.width-466;
-        size_t ponto=ef.find("·");   // não cabe: fica só a primeira parte ("sobe a sua defesa")
-        if(larguraDoTexto(ef,15)>cabe && ponto!=std::string::npos) ef=ef.substr(0,ef.find_last_not_of(' ',ponto-1)+1);
-        if(!ef.empty() && ef!="só dano") textoQueCabe(ef,r.x+452,meio-9,15,cabe,sel?Color{70,58,30,255}:CIANO);
-    }
+    texto("recarga",qx,meio-8,12,fraca);
+    texto(emSegundos(Acao::recargaDoGolpe(golpe)),qx+48,meio-11,17,letra);
+    std::string ef=Mochila::efeitoDoGolpe(g);
+    size_t ponto=ef.find("·");   // não cabe: fica só a primeira parte ("sobe a sua defesa")
+    float cabe=r.width-476;
+    if(larguraDoTexto(ef,15)>cabe && ponto!=std::string::npos) ef=ef.substr(0,ef.find_last_not_of(' ',ponto-1)+1);
+    if(ef.empty() || ef=="só dano") ef=formatoDoGolpe(golpe);
+    textoQueCabe(ef,r.x+462,meio-9,15,cabe,sel?Color{70,58,30,255}:CIANO);
 }
-// Os detalhes de um golpe (à esquerda, na caixa de comandos).
-void detalhesDoGolpe(const Jogo& jogo,const Batalha* b,const Golpe& g,int pp,float x,float y,bool compacto) {
+// Os detalhes de um golpe: nome, elemento, poder, precisão, recarga, formato e efeito.
+void detalhesDoGolpe(const Jogo& jogo,int golpe,float x,float y,bool compacto) {
     const Jogador& j=jogo.jogador;
+    const Golpe& g=GOLPES[golpe];
     float px=compacto?3.0f:4.0f;
     iconeDoElemento(g.elemento,x,y,px);
     float nx=x+9*px+12;
@@ -2277,7 +2253,8 @@ void detalhesDoGolpe(const Jogo& jogo,const Batalha* b,const Golpe& g,int pp,flo
     float fx=x;
     ficha(g.poder>0?"Poder "+std::to_string(g.poder):"Sem dano",fx,g.poder>0?Color{255,205,100,255}:APAGADO);
     ficha("Precisão "+std::to_string(g.precisao)+"%",fx,TEXTO);
-    ficha(g.ppMaximo>0?"PP "+std::to_string(pp)+"/"+std::to_string(g.ppMaximo):"PP sem limite",fx,pp==0&&g.ppMaximo>0?PERIGO:TEXTO);
+    ficha("Recarga "+emSegundos(Acao::recargaDoGolpe(golpe)),fx,TEXTO);
+    ficha(formatoDoGolpe(golpe),fx,CIANO);
     // Efeito e bônus.
     float ly=cy+36;
     std::string ef=Mochila::efeitoDoGolpe(g);
@@ -2286,315 +2263,14 @@ void detalhesDoGolpe(const Jogo& jogo,const Batalha* b,const Golpe& g,int pp,flo
     if(g.poder>0 && g.elemento==j.elemento) bonus="+30%: é do seu elemento";
     if(g.poder>0 && j.arma && j.arma->elemento==g.elemento)
         bonus+=std::string(bonus.empty()?"":"   ")+"+25%: sua arma é de "+NOMES_DOS_ELEMENTOS[g.elemento];
-    if(!bonus.empty() && !compacto) { texto(bonus,x,ly,16,{120,230,140,255}); ly+=24; }
-    // Contra quem (só no menu de golpes).
-    if(b && !compacto && g.poder>0) {
-        // Contra cada inimigo: o nome e o resultado na cor certa.
-        float cx=x;
-        for(int i=0;i<b->numInimigos && cx<x+600;i++) {
-            if(!b->naLuta[i]) continue;
-            int e=eficacia((Elemento)g.elemento,(Elemento)b->inimigos[i].elemento);
-            const char* t=e==4?"super eficaz":e==1?"pouco eficaz":e==0?"não afeta":"normal";
-            Color c=e==4?Color{90,220,120,255}:e==1?Color{255,150,70,255}:e==0?Color{150,155,170,255}:TEXTO;
-            std::string nome="contra "+semArtigo(b->inimigos[i].nome)+": ";
-            texto(nome,cx,ly,15,APAGADO); cx+=larguraDoTexto(nome,15);
-            texto(t,cx,ly,15,c); cx+=larguraDoTexto(t,15)+22;
-        }
-    }
+    if(!bonus.empty() && !compacto) texto(bonus,x,ly,16,{120,230,140,255});
 }
-
-// Painel de um lutador na batalha: nome, nível, elemento, status e barra.
-void painelDoLutador(const Lutador& l,int vidaMostrada,Rectangle r,Color borda,Color corDoNome,bool compacto) {
-    painel(r,{18,28,45,255},borda);
-    float x=r.x+18;
-    std::string nome = l.ehJogador ? emMaiusculas(l.nome) : semArtigo(l.nome);
-    if(compacto) {
-        texto(nome,x,r.y+8,18,corDoNome);
-        texto("Nv "+std::to_string(l.nivel),x,r.y+34,16,APAGADO);
-        etiquetaDeElemento(l.elemento,x+60,r.y+32,13);
-        barra(x,r.y+64,r.width-36,11,vidaMostrada,l.vidaMaxima,PERIGO);
-        texto(std::to_string(std::max(0,vidaMostrada))+"/"+std::to_string(l.vidaMaxima),x,r.y+80,15,TEXTO);
-        etiquetaDeStatus(l.status,x+70,r.y+79);
-        return;
-    }
-    texto(nome+"  |  Nv "+std::to_string(l.nivel),x,r.y+12,22,corDoNome);
-    texto("Vida "+std::to_string(std::max(0,vidaMostrada))+" / "+std::to_string(l.vidaMaxima),x,r.y+44,20,TEXTO);
-    float w = etiquetaDeElemento(l.elemento,r.x+r.width-150,r.y+42,15);
-    (void)w;
-    etiquetaDeStatus(l.status,r.x+r.width-290,r.y+43);
-    barra(x,r.y+76,r.width-40,13,vidaMostrada,l.vidaMaxima,l.ehJogador?VIDA:PERIGO);
-}
-// ---------------------------------------------------------------------------
-// ANIMAÇÃO DA BATALHA
-// Cada lutador (0 = jogador, 1 a 3 = inimigos) tem um deslocamento e uma
-// transparência que as animações mudam quadro a quadro.
-// ---------------------------------------------------------------------------
-struct AnimacaoDoLutador { float dx, dy, alfa; };
-AnimacaoDoLutador animacao[1+MAX_INIMIGOS] = {{0,0,1},{0,0,1},{0,0,1},{0,0,1}};
-bool desmaiado[1+MAX_INIMIGOS] = {false,false,false,false};
-
-// v1.24: numa luta de chefe (ou mini-chefe) com ajudantes, ele fica no meio
-// e maior; os ajudantes, menores, dos lados.
-int slotDoChefe(const Batalha& b) {
-    if(b.numInimigos<2) return -1;
-    for(int i=0;i<b.numInimigos;i++) if(b.inimigos[i].ehChefe || b.inimigos[i].ehMiniChefe) return i;
-    return -1;
-}
-// Em que lugar da tela (0 = esquerda, 1 = meio, 2 = direita) fica o inimigo i.
-int lugarNaTela(const Batalha& b,int i) {
-    int c=slotDoChefe(b);
-    if(c<0) return i;
-    if(i==c) return 1;
-    int k=0;
-    for(int j=0;j<b.numInimigos;j++) { if(j==c) continue; if(j==i) return k==0?0:2; k++; }
-    return i;
-}
-// Onde o sprite de cada lutador é desenhado (sem a animação).
-void posicaoDoSprite(const Batalha& b,int quem,float& x,float& y,float& pixel) {
-    if(quem==0) { x=200; y=267; pixel=12.2f; return; }
-    if(b.numInimigos==1) { x=892; y=257; pixel=12.3f; return; }
-    int lugar=lugarNaTela(b,quem-1);
-    if(slotDoChefe(b)>=0) {
-        if(lugar==1) { pixel=11.5f; x=1010-8*pixel; y=462-16*pixel; return; }
-        pixel=7.4f; x=(lugar==0?790.0f:1230.0f)-8*pixel; y=470-16*pixel; return;
-    }
-    x=735.0f+lugar*211; y=280; pixel=8.5f;
-}
-// O desenho de cada inimigo na luta (o Golem muda na segunda fase).
-const Sprite& spriteNaBatalha(const Batalha& b,int i) {
-    const Monstro& m=*b.monstros[i];
-    if(tipoDe(m).simbolo=='L' && b.golemQuebrou) return GOLEM_MAGMA;
-    return imagemMonstro(m.tipo);
-}
-Vector2 centroDoSprite(const Batalha& b,int quem) {
-    float x,y,p; posicaoDoSprite(b,quem,x,y,p);
-    return {x+8*p,y+8*p};
-}
-// Ícone animado do status sobre a cabeça do lutador.
-void iconeDeStatus(int status,float cx,float topo) {
-    float t=(float)GetTime();
-    if(status==ENVENENADO) {
-        for(int k=0;k<3;k++) {
-            float fase=std::fmod(t*0.8f+k/3.0f,1.0f);
-            Color c={190,100,230,(unsigned char)(255*(1-fase))};
-            DrawCircleLines((int)(cx-14+k*14+std::sin(fase*6+k)*5),(int)(topo-fase*34),5+fase*3,c);
-        }
-    } else if(status==ADORMECIDO) {
-        for(int k=0;k<2;k++) {
-            float fase=std::fmod(t*0.6f+k*0.5f,1.0f);
-            Color c={150,175,255,(unsigned char)(255*(1-fase))};
-            textoCentro("Z",cx+10+fase*22,topo-fase*36,16+fase*14,c);
-        }
-    } else if(status==PARALISADO) {
-        if(((int)(t*8))%2==0) {
-            Color c={255,226,90,255};
-            DrawLineEx({cx-24,topo-2},{cx-14,topo-14},3,c); DrawLineEx({cx-14,topo-14},{cx-18,topo-4},3,c);
-            DrawLineEx({cx+16,topo-6},{cx+26,topo-18},3,c); DrawLineEx({cx+26,topo-18},{cx+22,topo-8},3,c);
-        }
-    }
-}
-// Desenha o sprite de um lutador com a animação dele.
-void spriteDoLutador(const Batalha& b,int quem,const Sprite& arte) {
-    if(desmaiado[quem]) return;
-    float x,y,p; posicaoDoSprite(b,quem,x,y,p);
-    const AnimacaoDoLutador& an=animacao[quem];
-    desenharSprite(arte,x+an.dx,y+an.dy,p,1.0f,an.alfa);
-    const Lutador& l=(quem==0)?b.jogador:b.inimigos[quem-1];
-    if(l.ehCampeao) coroinha(x+8*p+an.dx,y+an.dy+2.2f*p,p*0.6f);   // coroa na cabeça
-    iconeDeStatus(l.status,x+8*p+an.dx,y+an.dy-6);
-    GolpesVisuais::desenharEstado(l.status,l.semente,{x+8*p+an.dx,y+8*p+an.dy},8*p);   // estados da v1.23
-}
-// Escudo erguido (golpe Escudo): um escudo azulado brilhando na frente do herói.
-void escudoErguidoNaBatalha(const Batalha& b) {
-    Vector2 c=centroDoSprite(b,0);
-    float t=(float)GetTime();
-    float x=c.x+62+animacao[0].dx, y=c.y-6+animacao[0].dy;
-    Color luz={150,200,255,(unsigned char)(70+30*std::sin(t*4))}; Color fora=luz; fora.a=0;
-    DrawCircleGradient((int)x,(int)y,58,luz,fora);
-    // Contorno do escudo: retângulo em cima e ponta embaixo.
-    Color borda={215,235,255,235}, dentro={110,150,210,150};
-    DrawRectangleRounded({x-24,y-34,48,40},0.25f,6,dentro);
-    DrawTriangle({x-24,y+5},{x,y+38},{x+24,y+5},dentro);
-    DrawRectangleRoundedLinesEx({x-24,y-34,48,40},0.25f,6,3,borda);
-    DrawLineEx({x-24,y+5},{x,y+38},3,borda);
-    DrawLineEx({x,y+38},{x+24,y+5},3,borda);
-    DrawLineEx({x,y-28},{x,y+30},2,{215,235,255,140});
-    DrawLineEx({x-18,y-10},{x+18,y-10},2,{215,235,255,140});
-}
-void telaBatalha(const Jogo& jogo,const Batalha& b) {
-    titulo("BATALHA   |   Golpes, elementos e turnos");
-    painel({39,121,1362,468});
-    if(b.salaDaBatalha>=0) {
-        // v1.24: a luta na sala do chefe tem o fundo da sala (fundos_batalha.h).
-        recortar({42,125,1356,462});
-        FundosDeBatalha::desenhar(b.salaDaBatalha,(float)GetTime(),b.chefeFurioso);
-        pararDeRecortar();
-        DrawEllipse(350,493,275,50,{0,0,0,70});
-        DrawEllipse(1010,466,300,56,{0,0,0,70});
-    } else {
-        DrawRectangleGradientV(42,125,1356,462,{25,40,60,255},{30,29,45,255});
-        // Arena estilizada, chão ao redor dos personagens.
-        DrawEllipse(350,493,275,50,{44,63,76,255});
-        DrawEllipse(1010,466,280,54,{44,63,76,255});
-    }
-    definirCorDoHeroi(paraCor(CORES_DO_JOGADOR[jogo.jogador.cor]));
-    spriteDoLutador(b,0,HEROI);
-    if(b.escudoErguido) escudoErguidoNaBatalha(b);
-    painelDoLutador(b.jogador,b.vidaMostrada[0],{55,140,430,107},CIANO,CIANO,false);
-    // Campeões: aura dourada atrás e uma coroa em cima.
-    for(int i=0;i<b.numInimigos;i++) {
-        if(!b.naLuta[i] || !b.inimigos[i].ehCampeao || desmaiado[i+1]) continue;
-        float sx,sy,sp; posicaoDoSprite(b,i+1,sx,sy,sp);
-        float cx=sx+8*sp+animacao[i+1].dx, cy=sy+8*sp+animacao[i+1].dy;
-        auraDeCampeao(cx,cy,110,(float)GetTime());
-    }
-    // Chefe furioso (segunda fase): aura vermelha pulsando atrás dele.
-    // v1.24: o Golem sem a casca também (o magma brilhando).
-    if(b.chefeFurioso || b.golemQuebrou) {
-        for(int i=0;i<b.numInimigos;i++) {
-            bool golem=b.golemQuebrou && tipoDe(*b.monstros[i]).simbolo=='L';
-            if(!b.naLuta[i] || !((b.inimigos[i].ehChefe && b.chefeFurioso) || golem) || desmaiado[i+1]) continue;
-            Vector2 c=centroDoSprite(b,i+1);
-            float t=(float)GetTime();
-            Color aura={255,40,40,(unsigned char)(130+50*std::sin(t*5))}; Color fora=aura; fora.a=0;
-            DrawCircleGradient((int)(c.x+animacao[i+1].dx),(int)(c.y+animacao[i+1].dy),130+8*std::sin(t*5),aura,fora);
-            for(int k=0;k<6;k++) {   // brasas subindo
-                float fase=std::fmod(t*0.6f+k/6.0f,1.0f);
-                float bx=c.x-70+k*28+std::sin(t*2+k)*8, by=c.y+60-fase*170;
-                DrawCircleV({bx,by},3*(1-fase)+1,{255,(unsigned char)(120+100*(1-fase)),60,(unsigned char)(220*(1-fase))});
-            }
-        }
-    }
-    if(b.numInimigos==1) {
-        const Monstro& m=*b.monstros[0];
-        (void)m;
-        spriteDoLutador(b,1,spriteNaBatalha(b,0));
-        painelDoLutador(b.inimigos[0],b.vidaMostrada[1],{909,140,474,106},OURO,OURO,false);
-    } else {
-        for (int i=0;i<b.numInimigos;i++) {
-            if(!b.naLuta[i])continue;
-            int px=735+lugarNaTela(b,i)*211;
-            spriteDoLutador(b,i+1,spriteNaBatalha(b,i));
-            bool alvo=(b.menu==MENU_ALVO && b.alvos[b.cursor]==i);
-            if(alvo) {
-                // Seta pulando sobre o alvo escolhido.
-                float pulo=std::fabs(std::sin((float)GetTime()*6))*8;
-                Vector2 c=centroDoSprite(b,i+1);
-                DrawTriangle({c.x-12,c.y-88-pulo},{c.x,c.y-72-pulo},{c.x+12,c.y-88-pulo},OURO);
-            }
-            painelDoLutador(b.inimigos[i],b.vidaMostrada[i+1],{(float)px-20,138,204,118},alvo?OURO:CIANO,OURO,true);
-        }
-    }
-    painel({39,608,1362,243},{26,36,57,255});
-    texto("COMANDOS",62,625,19,OURO);
-    if(b.tipoDoTexto!=MSG_NORMAL && b.menu==MENU_NENHUM) {
-        // Mensagem importante: faixa colorida com ícone; a borda pisca no começo.
-        Color cor = b.tipoDoTexto==MSG_BOA ? OURO : PERIGO;
-        float t = (float)(relogioMs()-b.textoDesde)/1000.0f;
-        float brilho = t<0.6f ? 0.5f+0.5f*std::fabs(std::sin(t*16.0f)) : 1.0f;
-        // Texto comprido (as dicas): letra um pouco menor, para caber.
-        float tam=30, passo=38;
-        std::vector<std::string> linhas=quebrarLinhas(b.texto,tam,1250);
-        if(linhas.size()>2) { tam=25; passo=31; linhas=quebrarLinhas(b.texto,tam,1250); }
-        Rectangle caixa={52,646,1336,62.0f+passo*(linhas.size()-1)};
-        DrawRectangleRounded(caixa,0.3f,8,multiplicar(cor,0.22f));
-        DrawRectangleRoundedLinesEx(caixa,0.3f,8,3.0f,multiplicar(cor,brilho));
-        if(b.tipoDoTexto==MSG_BOA) DrawPoly({86,677},4,13,45,cor);
-        else { DrawCircle(86,677,14,cor); textoCentro("!",86,663,24,FUNDO); }
-        for(size_t i=0;i<linhas.size();i++) texto(linhas[i],112,661+passo*i,tam,cor);
-        if(b.travado) {
-            // Barrinha que esvazia enquanto as teclas estão travadas.
-            float resta = 1.0f - (float)(relogioMs()-b.textoDesde)/tempoDeLeituraMs();
-            DrawRectangle(1070,782,(int)(240*std::max(0.0f,resta)),6,cor);
-        }
-    } else {
-        // Com menu aberto, o texto divide a caixa com os botões da direita.
-        float largura = b.menu==MENU_NENHUM ? 1300 : (b.menu==MENU_STATUS ? 480 : 660);
-        // v1.27: no menu de golpes, a esquerda mostra os detalhes do golpe marcado.
-        if(b.menu==MENU_GOLPES && b.cursor>=0 && b.cursor<jogo.jogador.numGolpes)
-            detalhesDoGolpe(jogo,&b,GOLPES[jogo.jogador.golpes[b.cursor]],jogo.jogador.pp[b.cursor],64,660,false);
-        else if(b.menu==MENU_ESQUECER) {
-            // v1.27: o golpe novo em detalhes e o pedido de escolha embaixo.
-            texto("NOVO GOLPE",64,656,13,CIANO);
-            const Golpe& novo=GOLPES[b.golpeNovo];
-            detalhesDoGolpe(jogo,&b,novo,novo.ppMaximo,64,680,true);
-            texto("Já sabe 4 golpes: escolha um para esquecer  »",64,780,17,{255,205,100,255});
-        }
-        else textoQuebrado(b.texto,62,660,28,largura,36,TEXTO);
-    }
-    if(b.menu==MENU_PRINCIPAL) {
-        const char* nomes[]={"LUTAR", "ITENS", "STATUS", "FUGIR"};
-        for(int i=0;i<4;i++) {
-            int col=i%2,row=i/2;
-            faixaBotao(nomes[i],{757.0f+col*302,646.0f+row*76,275,61},b.cursor==i,i,b.cursor);
-        }
-        int total=0;for(int i=0;i<NUM_TIPOS_DE_ITEM;i++)if(TIPOS_DE_ITEM[i].categoria==POCAO)total+=jogo.jogador.mochila[i];
-        texto("Poções: "+std::to_string(total),63,752,22,APAGADO);
-    } else if(b.menu==MENU_GOLPES || b.menu==MENU_ESQUECER) {
-        int n=(b.menu==MENU_ESQUECER)?MAX_GOLPES+1:b.jogador.numGolpes;
-        for(int i=0;i<n;i++) {
-            Rectangle r={740.0f,625.0f+i*41,631,37};
-            if(i<jogo.jogador.numGolpes)
-                linhaDoGolpe(b.menu==MENU_GOLPES?&b:nullptr,GOLPES[jogo.jogador.golpes[i]],jogo.jogador.pp[i],r,b.cursor==i,i,b.cursor);
-            else faixaBotao("Não aprender",r,b.cursor==i,i,b.cursor,20);
-        }
-
-    } else if(b.menu==MENU_ITENS) {
-        for(int i=0;i<b.numItensUsaveis;i++) {
-            int id=b.itensUsaveis[i];
-            faixaBotao(std::string(TIPOS_DE_ITEM[id].nome)+"  x"+std::to_string(jogo.jogador.mochila[id]),
-                {740.0f,630.0f+i*40,631,36},b.cursor==i,i,b.cursor,20,ARTE_DOS_ITENS[id]);
-        }
-    } else if(b.menu==MENU_ALVO) {
-        for(int i=0;i<b.numAlvos;i++) {
-            int id=b.alvos[i];
-            Rectangle r={740.0f,630.0f+i*49,631,44};
-            bool escuro=faixaBotao(semArtigo(b.inimigos[id].nome),r,b.cursor==i,i,b.cursor);
-            // v1.27: o golpe escolhido contra este alvo.
-            if(b.golpeEscolhido>=0 && b.golpeEscolhido<NUM_GOLPES) {
-                const Golpe& g=GOLPES[b.golpeEscolhido];
-                etiquetaDeElemento(b.inimigos[id].elemento,r.x+260,r.y+12,13);
-                int e=eficacia((Elemento)g.elemento,(Elemento)b.inimigos[id].elemento);
-                if(e==2) texto("normal",r.x+r.width-150,r.y+12,15,escuro?FUNDO:APAGADO);
-                else seloDeEficacia(e,r.x+r.width-150,r.y+10,14,escuro);
-            }
-        }
-    } else if(b.menu==MENU_STATUS) {
-        const Lutador& eu=b.jogador;
-        texto("ATQ "+std::to_string(eu.ataque)+"   DEF "+std::to_string(eu.defesa)+"   VEL "+std::to_string(eu.velocidade)+
-              "   Precisão +"+std::to_string(eu.precisaoExtra)+"%   Esquiva "+std::to_string(eu.esquiva)+"%",560,640,19,CIANO);
-        int linha=0;
-        for(int i=0;i<b.numInimigos;i++) {
-            if(!b.naLuta[i]) continue;
-            const Lutador& l=b.inimigos[i];
-            texto(semArtigo(l.nome)+" ("+NOMES_DOS_ELEMENTOS[l.elemento]+")  fraco contra: "+elementosCom(l.elemento,4)+
-                  "   resiste a: "+elementosCom(l.elemento,1),560,676+linha*30,18,TEXTO);
-            linha++;
-        }
-        texto("Aperte uma tecla para voltar",560,778,18,APAGADO);
-    } else if(b.menu==MENU_NENHUM) {
-        if(b.passaSozinhoEm>0) {
-            // Batalha automática: a barrinha enche até a frase passar sozinha.
-            float total=(float)(b.passaSozinhoEm-b.textoDesde), foi=(float)(relogioMs()-b.textoDesde);
-            float f=total>0 ? std::clamp(foi/total,0.0f,1.0f) : 1.0f;
-            DrawRectangle(1070,796,240,4,{45,60,85,255});
-            DrawRectangle(1070,796,(int)(240*f),4,CIANO);
-            texto("ENTER adianta",1070,770,19,APAGADO);
-        } else if(b.passaSozinhoEm<0 && !b.travado) texto("ENTER para continuar",1070,770,19,CIANO);
-    }
-    texto("Setas: escolher     Enter: confirmar     Esc: voltar",62,811,19,APAGADO);
-    // Partículas e números da batalha por cima de tudo.
-    Efeitos::desenharParticulas(Efeitos::CAMADA_TELA);
-    Efeitos::desenharTextosFlutuantes(Efeitos::CAMADA_TELA);
-}
-float suavizar(float t) { t=std::clamp(t,0.0f,1.0f); return 1-(1-t)*(1-t)*(1-t); }   // começa rápido, termina devagar
 }
 
 void posicaoDaCamera(const Jogo& jogo,int& cameraX,int& cameraY) {
     cameraX=std::clamp(jogo.jogador.x-CAMERA_LARGURA/2,0,MAPA_LARGURA-CAMERA_LARGURA);
     cameraY=std::clamp(jogo.jogador.y-CAMERA_ALTURA/2,0,MAPA_ALTURA-CAMERA_ALTURA);
 }
-void forcarLimpezaDaTela() {}
 void mudarZoomDoMapa(int passo) {
     int antes=opcoes().zoomDoMapa;
     opcoes().zoomDoMapa=std::clamp(antes+passo,0,2);
@@ -2677,194 +2353,6 @@ void desenharJogo(const Jogo& jogo) {
     definirRedesenho([&jogo]{ desenharJogo(jogo); });
     Ui::iniciarQuadro();mapa(jogo);Ui::terminarQuadro();
 }
-void desenharBatalha(const Jogo& jogo,const Batalha& b) {
-    Efeitos::trocarDeTela(TELA_BATALHA);
-    tocarAmbiente(SEM_AMBIENTE);   // na batalha, só a música
-    volumeDasSalas(0,0);
-    definirRedesenho([&jogo,b]{ desenharBatalha(jogo,b); });   // cópia da batalha
-    Ui::iniciarQuadro();telaBatalha(jogo,b);Ui::terminarQuadro();
-}
-
-// ---------------------------------------------------------------------------
-// ANIMAÇÕES DA BATALHA (chamadas pela lógica em batalha.cpp)
-// Cada uma roda por uma fração de segundo, desenhando a batalha quadro a
-// quadro com os lutadores deslocados, e depois devolve o controle.
-// ---------------------------------------------------------------------------
-void animarBatalha(const Jogo& jogo,const Batalha& b,int tipo,int quem,int alvo,int elemento,int valor,bool critico,int golpe) {
-    if(jogo.modoAutomatico) return;
-    double duracao=0.5;
-    // v1.23: cada tipo de golpe tem o seu desenho e o seu tempo.
-    int forma = golpe>=0 ? GolpesVisuais::formaDoGolpe(golpe) : GolpesVisuais::F_IMPACTO;
-    bool encosta = GolpesVisuais::encosta(forma);
-    float acerto = golpe>=0 ? GolpesVisuais::momentoDoAcerto(forma) : 0.25f;
-    switch(tipo) {
-        case ANIM_ENTRADA: duracao=0.65; break;
-        case ANIM_GOLPE:   duracao=golpe>=0 ? GolpesVisuais::duracaoDaForma(forma) : 0.55; break;
-        case ANIM_ERRO:    duracao=golpe>=0 ? GolpesVisuais::duracaoDaForma(forma) : 0.5; break;
-        case ANIM_BLOQUEIO: duracao=0.6; break;
-        case ANIM_FURIA:   duracao=1.1;  break;
-        case ANIM_FUMACA:  duracao=1.0;  break;
-        case ANIM_DESMAIO: duracao=0.6;  break;
-        case ANIM_NIVEL:   duracao=0.8;  break;
-        case ANIM_CHEGADA: duracao=0.7;  break;
-    }
-    if(opcoes().animacaoRapida) duracao*=0.5;   // Opções: animações rápidas
-    if(tipo==ANIM_ENTRADA) {
-        Efeitos::limparParticulas(Efeitos::CAMADA_TELA);
-        for(int i=0;i<=MAX_INIMIGOS;i++) desmaiado[i]=false;
-        Efeitos::piscar(WHITE,0.35);
-    }
-    Vector2 centroAlvo=centroDoSprite(b,alvo), centroQuem=centroDoSprite(b,quem);
-    float direcao=(quem==0)?1.0f:-1.0f;   // o jogador ataca para a direita
-    bool disparou=false;
-    double inicio=GetTime();
-    while(true) {
-        float t=(float)((GetTime()-inicio)/duracao);
-        if(t>=1) break;
-        for(int i=0;i<=MAX_INIMIGOS;i++) animacao[i]={0,0,1};
-        switch(tipo) {
-        case ANIM_ENTRADA:
-            // O herói entra pela esquerda e os monstros pela direita.
-            animacao[0].dx=-420*(1-suavizar(t));
-            for(int i=1;i<=MAX_INIMIGOS;i++) animacao[i].dx=520*(1-suavizar(t));
-            break;
-        case ANIM_GOLPE: case ANIM_ERRO: {
-            // Bote: quem ataca avança e volta (só nos golpes de contato).
-            if(t<0.4f && encosta) animacao[quem].dx=direcao*70*std::sin(3.14159f*t/0.4f);
-            if(t<0.3f && !encosta) animacao[quem].dy=-8*std::sin(3.14159f*t/0.3f);   // pulinho ao lançar
-            if(t>=acerto && !disparou) {
-                disparou=true;
-                if(tipo==ANIM_ERRO) {
-                    Efeitos::textoFlutuante("ERROU",centroAlvo.x,centroAlvo.y-70,{190,195,205,255},30,Efeitos::CAMADA_TELA);
-                } else {
-                    Efeitos::explosaoDoElemento(elemento,centroAlvo.x,centroAlvo.y,Efeitos::CAMADA_TELA,critico?1.6f:1.0f);
-                    if(valor>0) {
-                        Color cor=critico?OURO:(alvo==0?Color{255,120,120,255}:WHITE);   // dano no jogador fica avermelhado
-                        Efeitos::textoFlutuante("-"+std::to_string(valor)+(critico?"!":""),centroAlvo.x,centroAlvo.y-70,
-                                                cor,critico?50:36,Efeitos::CAMADA_TELA,1.0);
-                    }
-                    if(critico) { Efeitos::tremer(10,0.35); Efeitos::piscar(WHITE,0.12); }
-                    else if(valor>0) Efeitos::tremer(golpe==G_TERREMOTO?9:3,golpe==G_TERREMOTO?0.4:0.15);
-                }
-            }
-            if(t>=acerto) {
-                float u=(t-acerto)/(1-acerto);
-                if(tipo==ANIM_ERRO) {
-                    // O alvo dá um pulinho para o lado.
-                    animacao[alvo].dx=-direcao*30*std::sin(3.14159f*std::min(1.0f,u*1.5f));
-                    animacao[alvo].dy=-24*std::sin(3.14159f*std::min(1.0f,u*1.5f));
-                } else if(valor>0) {
-                    // O alvo treme e pisca.
-                    animacao[alvo].dx=std::sin(u*60)*6*(1-u);
-                    animacao[alvo].alfa=(((int)(u*duracao*1000/70))%2==0)?0.3f:1.0f;
-                }
-            }
-            break;
-        }
-        case ANIM_BLOQUEIO: {
-            // O monstro dá o bote, bate no escudo e é jogado para trás.
-            if(t<0.25f) animacao[quem].dx=direcao*70*std::sin(3.14159f*t/0.5f);
-            if(t>=0.25f && !disparou) {
-                disparou=true;
-                float frente=centroAlvo.x-direcao*58;   // o escudo fica na frente do herói
-                Efeitos::brilhoSubindo(frente,centroAlvo.y,{200,225,255,255},22,Efeitos::CAMADA_TELA);
-                Efeitos::textoFlutuante("BLOQUEOU!",centroAlvo.x,centroAlvo.y-80,{170,215,255,255},36,Efeitos::CAMADA_TELA,1.0);
-                Efeitos::tremer(4,0.15);
-                Efeitos::piscar({200,225,255,255},0.08);
-            }
-            if(t>=0.25f) {
-                float u=(t-0.25f)/0.75f;
-                animacao[quem].dx=direcao*(70*(1-suavizar(u*1.4f))-30*std::sin(3.14159f*u));   // recua além do lugar e volta
-                animacao[alvo].dx=-direcao*6*std::sin(3.14159f*std::min(1.0f,u*3));   // o herói segura o tranco
-            }
-            break;
-        }
-        case ANIM_FUMACA:
-            // Bomba de fumaça: nuvens cinzentas cobrem a arena e o herói some.
-            if(!disparou) {
-                disparou=true;
-                // Nuvem: muitas bolas grandes e bem juntas, saindo do herói
-                // e se espalhando pela arena (no fim parecem uma névoa só).
-                Vector2 h=centroDoSprite(b,0);
-                for(int k=0;k<140;k++) {
-                    float ang=k*2.39996f, raio=(k%7)*14.0f;
-                    float x=h.x+std::cos(ang)*raio, y=h.y+std::sin(ang)*raio*0.6f;
-                    float vx=std::cos(ang)*(140+(k%5)*70), vy=std::sin(ang)*(60+(k%4)*25)-25;
-                    unsigned char cinza=(unsigned char)(135+(k*13)%55);
-                    Efeitos::criarParticula({x,y,vx,vy,0,{cinza,cinza,(unsigned char)(cinza+12),150},
-                                             44+(k%6)*9.0f,GetTime()+(k%14)*0.02,1.25,Efeitos::BOLINHA,0,Efeitos::CAMADA_TELA});
-                }
-                Efeitos::piscar({200,205,215,255},0.15);
-            }
-            animacao[0].alfa=1.0f-suavizar(std::min(1.0f,t*1.4f));   // o herói some na fumaça
-            break;
-        case ANIM_CHEGADA:
-            // v1.24: quem entra no meio da luta desce do alto e aparece aos poucos.
-            if(!disparou) {
-                disparou=true;
-                desmaiado[quem]=false;
-                Efeitos::brilhoSubindo(centroQuem.x,centroQuem.y+30,{220,220,235,255},18,Efeitos::CAMADA_TELA);
-            }
-            animacao[quem].dy=-70*(1-suavizar(t));
-            animacao[quem].alfa=suavizar(std::min(1.0f,t*1.6f));
-            break;
-        case ANIM_FURIA:
-            // O chefe treme, fica vermelho e solta faíscas; a tela pisca.
-            if(!disparou) {
-                disparou=true;
-                bool golem=b.golemQuebrou && quem>0 && tipoDe(*b.monstros[quem-1]).simbolo=='L';
-                Efeitos::piscar(golem?Color{255,120,30,255}:Color{200,20,30,255},0.15);
-                Efeitos::tremer(12,0.7);
-                Efeitos::brilhoSubindo(centroQuem.x,centroQuem.y,golem?Color{255,140,40,255}:Color{255,60,50,255},40,Efeitos::CAMADA_TELA);
-                Efeitos::textoFlutuante(golem?"MAGMA!":"FÚRIA!",centroQuem.x,centroQuem.y-110,golem?Color{255,160,60,255}:Color{255,90,80,255},48,Efeitos::CAMADA_TELA,1.3);
-            }
-            animacao[quem].dx=std::sin(t*70)*7*(1-t);
-            animacao[quem].dy=-10*std::sin(3.14159f*t);
-            break;
-        case ANIM_EFEITO_PROPRIO:
-            if(!disparou) {
-                disparou=true;
-                Efeitos::brilhoSubindo(centroQuem.x,centroQuem.y,elemento==0?CIANO:corDoElemento(elemento),18,Efeitos::CAMADA_TELA);
-            }
-            animacao[quem].dy=-12*std::sin(3.14159f*t);
-            break;
-        case ANIM_CURA:
-            if(!disparou) {
-                disparou=true;
-                Efeitos::brilhoSubindo(centroQuem.x,centroQuem.y,{120,230,140,255},20,Efeitos::CAMADA_TELA);
-                if(valor>0) Efeitos::textoFlutuante("+"+std::to_string(valor),centroQuem.x,centroQuem.y-70,
-                                                    {120,230,140,255},36,Efeitos::CAMADA_TELA,1.0);
-            }
-            break;
-        case ANIM_DESMAIO:
-            // Afunda e some aos poucos.
-            animacao[quem].dy=70*suavizar(t);
-            animacao[quem].alfa=1-t;
-            break;
-        case ANIM_NIVEL:
-            if(!disparou) {
-                disparou=true;
-                Efeitos::brilhoSubindo(centroQuem.x,centroQuem.y,OURO,34,Efeitos::CAMADA_TELA);
-                Efeitos::textoFlutuante("NÍVEL "+std::to_string(valor)+"!",centroQuem.x,centroQuem.y-90,OURO,42,
-                                        Efeitos::CAMADA_TELA,1.3);
-            }
-            animacao[quem].dy=-14*std::fabs(std::sin(3.14159f*t*2));   // dois pulinhos de alegria
-            break;
-        }
-        Ui::iniciarQuadro();telaBatalha(jogo,b);
-        // O desenho do golpe por cima da cena (sai um pouco à frente de quem ataca).
-        if((tipo==ANIM_GOLPE || tipo==ANIM_ERRO) && golpe>=0) {
-            float x,y,p; posicaoDoSprite(b,alvo,x,y,p);
-            Vector2 origem={centroQuem.x+direcao*60+animacao[quem].dx,centroQuem.y-20+animacao[quem].dy};
-            GolpesVisuais::desenharGolpe(golpe,origem,centroAlvo,t,8*p);
-        }
-        Ui::terminarQuadro();
-    }
-    for(int i=0;i<=MAX_INIMIGOS;i++) animacao[i]={0,0,1};
-    if(tipo==ANIM_FUMACA) animacao[0].alfa=0;   // o herói já sumiu (a batalha vai acabar)
-    if(tipo==ANIM_DESMAIO) desmaiado[quem]=true;
-}
-
 // ---------------------------------------------------------------------------
 // EFEITOS NO MAPA (chamados pela lógica; não travam o jogo)
 // ---------------------------------------------------------------------------
@@ -3310,7 +2798,7 @@ void fichaDoMonstro(const Jogo* jogo,int tipo) {
         y+=26;
         vistos++;
     }
-    if(vistos==0) texto("??? (cada golpe aparece aqui quando ele usar na batalha)",x,y,17,APAGADO);
+    if(vistos==0) texto("??? (cada golpe aparece aqui quando ele usar contra você)",x,y,17,APAGADO);
     else for(int k=vistos;k<t.numGolpes;k++) { texto("???",x,y,17,APAGADO); y+=26; }
 
     // Contagem.
@@ -3633,8 +3121,7 @@ std::string efeitoDoGolpe(const Golpe& g) {
         else if(g.poder>0 && g.chanceDoEfeito>0 && g.chanceDoEfeito<100 && g.efeito!=DRENAR && g.efeito!=DOIS_GOLPES && g.efeito!=TRES_GOLPES)
             s+=" ("+std::to_string(g.chanceDoEfeito)+"%)";
     }
-    if(g.area) s+=std::string(s.empty()?"":"  ·  ")+"acerta todos";
-    if(g.prioridade>0) s+=std::string(s.empty()?"":"  ·  ")+"age primeiro";
+    if(g.area) s+=std::string(s.empty()?"":"  ·  ")+"área maior";
     if(s.empty()) s=g.poder>0?"só dano":"";
     return s;
 }
@@ -3694,21 +3181,17 @@ void cartaoDoGolpe(Rectangle r,const Jogador& j,int slot) {
     texto(NOMES_DOS_ELEMENTOS[g.elemento],r.x+62+larguraDoTexto(g.nome,21)+10,r.y+13,14,multiplicar(ce,1.2f));
     std::string ef=efeitoDoGolpe(g);
     textoQueCabe(ef,r.x+62,r.y+38,14,r.width-62-150,APAGADO);
-    // Poder e PP à direita.
+    // Poder e recarga à direita.
+    int golpe=j.golpes[slot];
     float dx=r.x+r.width-140;
     std::string poder=g.poder>0?std::to_string(g.poder):"-";
     texto(poder,dx,r.y+6,24,g.poder>0?TEXTO:APAGADO);
     texto("poder",dx,r.y+34,12,APAGADO);
     float px=dx+58;
-    if(g.ppMaximo>0) {
-        texto(std::to_string(j.pp[slot])+"/"+std::to_string(g.ppMaximo),px,r.y+9,17,TEXTO);
-        texto("PP",px+larguraDoTexto(std::to_string(j.pp[slot])+"/"+std::to_string(g.ppMaximo),17)+5,r.y+13,12,APAGADO);
-        Rectangle b={px,r.y+36,66,6};
-        DrawRectangleRounded(b,0.5f,4,{28,38,60,255});
-        float f=std::clamp((float)j.pp[slot]/g.ppMaximo,0.0f,1.0f);
-        if(f>0) DrawRectangleRounded({b.x,b.y,std::max(6.0f,b.width*f),b.height},0.5f,4,f<0.25f?PERIGO:CIANO);
-    } else texto("sem limite",px,r.y+12,14,APAGADO);
-    texto("precisão "+std::to_string(g.precisao)+"%",r.x+62,r.y+58,13,{110,125,150,255});
+    texto(emSegundos(Acao::recargaDoGolpe(golpe)),px,r.y+9,17,TEXTO);
+    texto("recarga",px,r.y+34,12,APAGADO);
+    texto("precisão "+std::to_string(g.precisao)+"%   ·   "+formatoDoGolpe(golpe)+"   ·   tecla "+std::to_string(slot+1),
+          r.x+62,r.y+58,13,{110,125,150,255});
 }
 
 void desenhar(const Jogo& jogo,const std::vector<int>& tipos,int cursor) {
@@ -3811,11 +3294,11 @@ int escolherNaMochila(const Jogo& jogo, const std::vector<int>& tipos, int& curs
 
 // ---------------------------------------------------------------------------
 // PERGAMINHO COM 4 GOLPES (v1.27): o golpe novo em cima e os 4 que o jogador
-// sabe embaixo, com elemento, poder e PP, para escolher qual esquecer.
+// sabe embaixo, com elemento, poder e recarga, para escolher qual esquecer.
 // ---------------------------------------------------------------------------
 namespace Esquecer {
 const Rectangle PAINEL={290,110,860,660};
-Rectangle linha(int i) { return {PAINEL.x+40,PAINEL.y+322+i*48.0f,PAINEL.width-80,42}; }
+Rectangle linha(int i) { return {PAINEL.x+40,PAINEL.y+342+i*48.0f,PAINEL.width-80,42}; }
 void desenhar(const Jogo& jogo,int golpeNovo,int cursor,bool doNivel) {
     const Jogador& j=jogo.jogador;
     DrawRectangle(0,0,Ui::LARGURA,Ui::ALTURA,{0,0,0,150});
@@ -3824,14 +3307,14 @@ void desenhar(const Jogo& jogo,int golpeNovo,int cursor,bool doNivel) {
     texto("APRENDER UM GOLPE",x,PAINEL.y+28,30,OURO);
     texto(doNivel?"nível "+std::to_string(j.nivel):"pergaminho",x+larguraDoTexto("APRENDER UM GOLPE",30)+14,PAINEL.y+41,15,APAGADO);
     // O golpe novo, num cartão.
-    Rectangle c={x,PAINEL.y+80,PAINEL.width-80,160};
+    Rectangle c={x,PAINEL.y+80,PAINEL.width-80,180};
     DrawRectangleRounded(c,0.08f,8,{20,28,46,255});
     DrawRectangleRoundedLinesEx(c,0.08f,8,1.5f,multiplicar(corDoElemento(GOLPES[golpeNovo].elemento),0.8f));
     texto("NOVO GOLPE",c.x+22,c.y+14,13,CIANO);
-    detalhesDoGolpe(jogo,nullptr,GOLPES[golpeNovo],GOLPES[golpeNovo].ppMaximo,c.x+22,c.y+38,false);
-    texto("Você já sabe 4 golpes. Qual vai esquecer?",x,PAINEL.y+278,21,TEXTO);
+    detalhesDoGolpe(jogo,golpeNovo,c.x+22,c.y+38,false);
+    texto("Você já sabe 4 golpes. Qual vai esquecer?",x,PAINEL.y+298,21,TEXTO);
     for(int i=0;i<=j.numGolpes;i++) {
-        if(i<j.numGolpes) linhaDoGolpe(nullptr,GOLPES[j.golpes[i]],j.pp[i],linha(i),cursor==i,-1,cursor);
+        if(i<j.numGolpes) linhaDoGolpe(j.golpes[i],linha(i),cursor==i,-1,cursor);
         else faixaBotao(doNivel?"Não aprender":"Não aprender (guardar o pergaminho)",linha(i),cursor==i,-1,cursor,19);
     }
     texto("Setas e Enter: escolher   |   Esc: não aprender",x,PAINEL.y+PAINEL.height-44,17,CIANO);
@@ -4409,10 +3892,6 @@ struct Falante {
     Color corDoNome;
     Voz voz;
     EstiloDoBalao estilo;
-    // Fora do mapa (na batalha): onde fica, na tela, o meio, o alto da
-    // cabeça e o pé de quem fala.
-    bool naTela=false;
-    float telaX=0, telaTopo=0, telaPe=0;
 };
 // Um balão: quem fala (-1 = narração), o texto e o prêmio (linha verde).
 struct Trecho { int falante; std::string texto, premio; };
@@ -4448,7 +3927,6 @@ void balaoDeFala(const Falante& f,const Trecho& t,size_t bytes,bool completo,int
     float h=std::max(118.0f,46+linhas.size()*LINHA+(t.premio.empty()?0:LINHA)+30);
     Vector2 topo=casaNaTela(f.x,f.y), pe=casaNaTela(f.x,f.y+1);
     float sx=casaNaTela(f.x+0.5f,f.y).x;
-    if(f.naTela) { topo.y=f.telaTopo; pe.y=f.telaPe; sx=f.telaX; }
     bool emCima = topo.y-22-h >= 24;
     float by = emCima ? topo.y-22-h : pe.y+22;
     float bx = std::clamp(sx-W*0.32f,24.0f,Ui::LARGURA-24.0f-W);
@@ -4724,7 +4202,7 @@ void cenaDoChefe(const Jogo& jogo,int indice,const std::vector<std::string>& fal
     double tFixo=std::max(GetTime()-inicio,FALA+0.7);
     std::vector<Falante> falantes={{bx,by,&SENHOR,"Senhor das Profundezas",{255,90,90,255},VOZ_CHEFE,BALAO_CHEFE}};
     conversar(falantes,emTrechos(falas),[&](double){ desenharCena(tFixo); });
-    // 3) A tela racha em vermelho e a batalha começa.
+    // 3) A tela racha em vermelho e a luta começa.
     tocarSom(SOM_RACHADURA);
     Efeitos::tremer(8.0f,0.4);
     double racha=GetTime();
@@ -4871,16 +4349,6 @@ void cenaDoMiniChefe(const Jogo& jogo,int indice,bool primeira) {
     cameraDaCena=false;
     engolirTeclas(jogo);
     esconderCartoes=false;
-}
-
-void falaDoChefeNaBatalha(const Jogo& jogo,const Batalha& b,int inimigo,const std::string& fala) {
-    if(inimigo<0 || inimigo>=b.numInimigos) return;
-    float x,y,p; posicaoDoSprite(b,inimigo+1,x,y,p);
-    Falante chefe={0,0,&SENHOR,"Senhor das Profundezas",{255,90,90,255},VOZ_CHEFE,BALAO_CHEFE};
-    chefe.naTela=true; chefe.telaX=x+8*p; chefe.telaTopo=y+2*p; chefe.telaPe=y+16*p;
-    conversar({chefe},emTrechos({"\""+fala+"\""}),[&](double){ telaBatalha(jogo,b); });
-    Ui::iniciarQuadro(); telaBatalha(jogo,b); Ui::terminarQuadro();
-    while(GetCharPressed()!=0) {}
 }
 
 // ---- A história do começo ---------------------------------------------------

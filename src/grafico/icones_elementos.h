@@ -1,6 +1,6 @@
 // icones_elementos.h
 // -----------------------------------------------------------------------------
-// v1.23: o símbolo de cada elemento (desenho 9x9), usado na batalha, no
+// v1.23: o símbolo de cada elemento (desenho 9x9), usado na barra de golpes, no
 // bestiário, na ficha e na criação. K = contorno, X = cor do elemento,
 // h = mais clara, d = mais escura, Y = amarelo (miolo do fogo).
 // Normal: estrela; Fogo: chama; Água: gota; Planta: folha; Veneno: caveira;
@@ -9,7 +9,7 @@
 #pragma once
 #include "raylib.h"
 #include "monstros.h"
-#include "batalha.h"
+#include "golpes.h"
 #include <cmath>
 
 inline const char* ICONES_DOS_ELEMENTOS[NUM_ELEMENTOS][9] = {

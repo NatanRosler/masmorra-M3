@@ -1,13 +1,9 @@
 // tela.h
 // -----------------------------------------------------------------------------
-// Desenho da tela. Layout (80 colunas x 24 linhas, o tamanho padrão dos
-// terminais):
-//
-//   linha 1       : mensagem
-//   linhas 2..22  : câmera — um pedaço do mapa (39 x 21 células) em volta do
-//                   jogador, com zoom 2x (cada célula ocupa 2 colunas)
-//   linha 23      : painel de status
-//   linha 24      : lembrete dos comandos
+// O que a lógica do jogo pede para a parte gráfica (src/grafico/): desenhar o
+// mapa, as telas (mochila, ficha, diário...), as cenas e as falas, e os
+// efeitos rápidos no mapa. A lógica não sabe nada de raylib; os testes
+// automáticos usam tests/sem_tela.cpp, em que tudo isto não faz nada.
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -15,14 +11,14 @@
 #include <vector>
 
 struct Jogo;
-struct Batalha;
 struct Criacao;
 
 const int TELA_COLUNAS = 80;
 const int TELA_LINHAS = 24;
 
-// Quantas células do mapa a câmera mostra. Ímpar, para o jogador ficar
-// exatamente no meio. 39 células x 2 colunas = 78 colunas na tela.
+// O tamanho mínimo da janela, em "colunas" e "linhas" de texto (herança da
+// versão de console; a janela gráfica sempre cabe) e o pedaço do mapa da
+// câmera antiga (ainda usado por posicaoDaCamera).
 const int CAMERA_LARGURA = 39;
 const int CAMERA_ALTURA = 21;
 
@@ -39,11 +35,11 @@ void mostrarFala(const Jogo& jogo, int npc, const std::vector<std::string>& linh
 // parágrafo e o texto aparecendo letra por letra, como alguém contando.
 void mostrarHistoria(const Jogo& jogo, const std::vector<std::string>& linhas);
 
-// CENAS (versão gráfica: câmera, faixas de cinema, sons; no terminal, só o texto)
+// CENAS (câmera, faixas de cinema, sons e falas)
 // O gnomo vigia sopra a corneta (gnomo = índice no andar). A 1a vez ele ri e
 // foge; a 2a, ri e fica. O som e o efeito da corneta tocam dentro da cena.
 void cenaDaCorneta(const Jogo& jogo, int gnomo, bool primeira);
-// O Senhor das Profundezas aparece. Depois dela, começa a batalha.
+// O Senhor das Profundezas aparece. Depois dela, a luta começa ali mesmo.
 void cenaDoChefe(const Jogo& jogo, int chefe, const std::vector<std::string>& falas, bool primeira);
 // v1.24: entrou na sala de um mini-chefe: o portão fecha, ele e os ajudantes
 // acordam, aparece o nome dele e a fala (na primeira vez; depois, curta).
@@ -54,19 +50,18 @@ int escolherNaFicha(const Jogo& jogo, int& cursor);
 
 // v1.25: a mochila (tecla i). "tipos" são os itens que o jogador tem; devolve
 // a posição do escolhido em "tipos" (para usar/equipar) ou -1 para fechar.
-// A versão gráfica mostra também o equipamento e os golpes (e abre mesmo com a
-// mochila vazia); a do console é a lista de antes.
+// Mostra também o equipamento e os golpes (e abre mesmo com a mochila vazia).
 int escolherNaMochila(const Jogo& jogo, const std::vector<int>& tipos, int& cursor);
 bool mochilaMostraEquipamento();
 
 // v1.27: o pergaminho com 4 golpes já sabidos: qual esquecer para aprender
 // "golpeNovo"? Devolve a posição do golpe (0 a 3) ou -1 para não aprender.
-// A versão gráfica mostra os golpes com elemento, poder e PP (como na batalha).
+// A versão gráfica mostra os golpes com elemento, poder, recarga e formato.
 // doNivel = true: o golpe veio de subir de nível (v1.33), não de um pergaminho.
 int escolherGolpeParaEsquecer(const Jogo& jogo, int golpeNovo, bool doNivel = false);
 
-// v1.25: o Tab no console alterna entre o mapa com zoom e o andar inteiro
-// (na versão gráfica, o Tab é lido direto do teclado e isto não faz nada).
+// v1.25: o Tab (na janela gráfica, o Tab é lido direto do teclado e isto
+// não faz nada; sobrou da versão de console).
 void alternarMapaInteiro();
 
 // v1.26: o Diário (tecla J): missões e anotações (ver diario.h).
@@ -76,37 +71,15 @@ void mostrarDiario(const Jogo& jogo);
 void mostrarConquistas(const Jogo* jogo);
 
 void cenaDoMiniChefe(const Jogo& jogo, int chefe, bool primeira);
-// O chefe fala no meio da batalha (na fúria e ao cair). inimigo: 0 a 2.
-void falaDoChefeNaBatalha(const Jogo& jogo, const Batalha& b, int inimigo, const std::string& fala);
 // O final, depois de vencer o chefe (como a história do começo).
 void mostrarFinal(const Jogo& jogo, const std::vector<std::string>& linhas);
 
-// Zoom do mapa (teclas + e -; só na versão gráfica, no terminal não faz nada).
+// Zoom do mapa (teclas + e -, Ctrl + roda do mouse).
 void mudarZoomDoMapa(int passo);
 // Bestiário (tecla E no jogo e botão do menu). Com jogo = nullptr (menu),
 // não mostra o elemento de cada espécie na partida.
 void mostrarBestiario(const Jogo* jogo);
 void desenharHistorico(const Jogo& jogo);
-// ---- Animações (só na versão gráfica; no terminal não fazem nada) ----------
-// A lógica só AVISA o que aconteceu; quem desenha a animação é a tela.
-enum AnimacaoDaBatalha {
-    ANIM_ENTRADA,         // começo da batalha: flash e personagens entrando
-    ANIM_GOLPE,           // "quem" acerta "alvo" (valor = dano, 0 = golpe de status)
-    ANIM_ERRO,            // "quem" erra "alvo"
-    ANIM_EFEITO_PROPRIO,  // golpe em si mesmo (ex.: Escudo)
-    ANIM_CURA,            // "quem" recupera "valor" de vida
-    ANIM_DESMAIO,         // "quem" desmaia
-    ANIM_NIVEL,           // o jogador sobe para o nível "valor"
-    ANIM_BLOQUEIO,        // "quem" ataca e o escudo de "alvo" (o jogador) bloqueia
-    ANIM_FURIA,           // o chefe ("quem") entra na segunda fase
-    ANIM_FUMACA,          // bomba de fumaça: a tela some numa nuvem cinza
-    ANIM_CHEGADA,         // v1.24: "quem" entra na luta no meio dela (reforço ou esqueleto que levantou)
-};
-// quem/alvo: 0 = jogador, 1 a 3 = inimigos.
-// golpe: índice em GOLPES (v1.23: cada tipo de golpe tem a sua animação; -1 = genérica).
-void animarBatalha(const Jogo& jogo, const Batalha& b, int animacao, int quem, int alvo,
-                   int elemento, int valor, bool critico, int golpe = -1);
-
 enum EfeitoNoMapa { EFEITO_ARMADILHA, EFEITO_ESPINHOS, EFEITO_ITEM, EFEITO_CAIXA, EFEITO_ATORDOAR, EFEITO_CURA,
                    EFEITO_MOEDAS, EFEITO_LAVA, EFEITO_CORNETA };
 // Efeito rápido numa célula do mapa (não trava o jogo). "valor" depende do
@@ -124,15 +97,9 @@ void desenharCriacao(const Criacao& criacao);
 void desenharPagina(const std::string& titulo, const std::vector<std::string>& linhas,
                     const std::string& rodape);
 
-// Tela de batalha (estilo Pokémon). Desenha o estado atual da batalha.
-void desenharBatalha(const Jogo& jogo, const Batalha& batalha);
-
 // Caixa no meio da tela com uma lista de opções (a "cursor" fica destacada).
 void desenharMenuEmCaixa(const std::string& titulo, const std::vector<std::string>& opcoes,
                          const std::string& descricao, int cursor);
-
-// Faz o próximo desenho apagar a tela inteira (usado ao sair da batalha).
-void forcarLimpezaDaTela();
 
 // Caixa de dica no meio do mapa (dicas.h). "travada": as teclas ainda não
 // valem (mostra uma barrinha em vez do "aperte uma tecla").

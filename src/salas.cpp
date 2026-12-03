@@ -3,6 +3,7 @@
 // Salas especiais (ver salas.h).
 // -----------------------------------------------------------------------------
 #include "salas.h"
+#include "combate.h"
 #include "jogo.h"
 #include "som.h"
 #include "tela.h"
@@ -234,18 +235,17 @@ static bool usarFonte(Jogo& jogo, Especial& e) {
         adicionarMensagem(jogo, "A fonte secou. Só sobrou um fio de água no fundo.");
         return false;
     }
-    bool ppCheio = true;
-    for (int s = 0; s < j.numGolpes; s++) if (j.pp[s] < GOLPES[j.golpes[s]].ppMaximo) ppCheio = false;
-    if (j.vida >= j.vidaMaxima && ppCheio) {
+    if (j.vida >= j.vidaMaxima && Combate::estado().heroi.efeito.status == SEM_STATUS) {
         adicionarMensagem(jogo, "Uma fonte de água cristalina. Você está bem; melhor guardar para depois.");
         return false;
     }
     j.vida = j.vidaMaxima;
-    for (int s = 0; s < j.numGolpes; s++) j.pp[s] = GOLPES[j.golpes[s]].ppMaximo;
+    Combate::curarStatusDoHeroi(jogo);   // a água limpa o veneno e apaga o fogo
+    Combate::recarregarGolpes(jogo);
     e.usado = true;
     tocarSom(SOM_ITEM);
     efeitoNoMapa(jogo, EFEITO_CURA, j.x, j.y, j.vidaMaxima);
-    adicionarMensagem(jogo, "Você bebe da fonte cristalina: vida e PP no máximo! A fonte seca.", MSG_BOA);
+    adicionarMensagem(jogo, "Você bebe da fonte cristalina: vida cheia e golpes prontos! A fonte seca.", MSG_BOA);
     return true;
 }
 

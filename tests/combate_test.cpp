@@ -9,6 +9,8 @@
 #include "terminal.h"
 #include "sala_do_chefe.h"
 #include "mapa.h"
+#include "salvar.h"
+#include <unistd.h>
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -146,7 +148,7 @@ int main() {
     {
         int i = novoMonstro(21, 10, 8, CACANDO);
         jogo.jogador.mochila[I_BOMBA_DE_FUMACA] = 1;
-        assert(usarItemForaDaBatalha(jogo, I_BOMBA_DE_FUMACA));
+        assert(usarItem(jogo, I_BOMBA_DE_FUMACA));
         assert(andarAtual(jogo).monstros[i].estado == VAGANDO);
         assert(Combate::heroiEscondido(jogo));
         int vida = jogo.jogador.vida;
@@ -160,7 +162,7 @@ int main() {
         e.status = QUEIMADO;
         e.tempo = 4;
         jogo.jogador.mochila[I_ANTIDOTO] = 1;
-        assert(usarItemForaDaBatalha(jogo, I_ANTIDOTO));
+        assert(usarItem(jogo, I_ANTIDOTO));
         assert(e.status == SEM_STATUS);
         e.status = ENVENENADO;
         e.tempo = 4;
@@ -170,7 +172,7 @@ int main() {
         Combate::usarGolpe(jogo, 25, 10);
         assert(!Combate::golpePronto(jogo, 0));
         jogo.jogador.mochila[I_ETER] = 1;
-        assert(usarItemForaDaBatalha(jogo, I_ETER));
+        assert(usarItem(jogo, I_ETER));
         passar(0.45f);   // só o intervalo entre golpes (o Golpe tem 0,55 s de recarga)
         assert(Combate::golpePronto(jogo, 0));
     }
@@ -195,14 +197,13 @@ int main() {
         passar(1.0f);
         assert(Combate::rolar(jogo, -1, 0));
     }
-    // 12. Andar para cima de um monstro não começa mais batalha: só bloqueia.
+    // 12. Andar para cima de um monstro só bloqueia (a luta é com os golpes).
     salaVazia();
     {
         novoMonstro(21, 10, 3, VAGANDO);
         jogo.esperaDoJogadorMs = 0;
         processarTecla(jogo, TECLA_DIREITA);
         assert(jogo.jogador.x == 20);
-        assert(jogo.batalhaPendente < 0);
     }
     // 13. Subir de nível com 4 golpes: escolhe o lugar (nos testes, troca o mais fraco).
     salaVazia();
@@ -330,6 +331,56 @@ int main() {
         assert(a.monstros[osso].vivo);
         assert(Combate::estado().esqueletosLevantados == 1);
     }
+    // 18. Salvar e continuar (save versão 10, sem os PP): os golpes e a vida voltam iguais.
+    {
+        char pasta[] = "/tmp/masmorra_teste_XXXXXX";
+        assert(mkdtemp(pasta) && chdir(pasta) == 0);
+        iniciarJogo(jogo, 777);
+        jogo.modoAutomatico = false;   // nos testes o save fica desligado
+        jogo.jogador.golpes[1] = G_LABAREDA;
+        jogo.jogador.vida = 7;
+        assert(salvarPartida(jogo));
+        static Jogo outro;
+        assert(carregarPartida(outro));
+        assert(outro.jogador.golpes[1] == G_LABAREDA && outro.jogador.vida == 7);
+        assert(outro.jogador.numGolpes == jogo.jogador.numGolpes && outro.andar == jogo.andar);
+        apagarPartidaSalva();
+        jogo.modoAutomatico = true;
+    }
+    // 19. Desmaiar fora da luta (na lava) com o portão fechado: o portão abre e o
+    //     grupo do chefe volta a vagar (antes o herói ficava trancado do lado de fora).
+    {
+        iniciarJogo(jogo, 4242);
+        jogo.modoAutomatico = true;
+        voltarAoComecoDoAndar(jogo, 3);
+        Andar& a = andarAtual(jogo);
+        int rei = chefeDaSala(a);
+        int hx = -1, hy = -1;
+        for (int y = 0; y < MAPA_ALTURA && hx < 0; y++)
+            for (int x = 0; x < MAPA_LARGURA && hx < 0; x++)
+                if (dentroDaSalaDoChefe(a, x, y) && dentroDaSalaDoChefe(a, x + 1, y) && a.mapa.celulas[y][x] == CHAO &&
+                    a.mapa.celulas[y][x + 1] == CHAO && monstroEm(a, x, y) < 0 && monstroEm(a, x + 1, y) < 0) { hx = x; hy = y; }
+        assert(hx >= 0);
+        jogo.jogador.x = hx;
+        jogo.jogador.y = hy;
+        atualizarVisao(jogo);
+        Combate::reiniciar(jogo);
+        jogo.esperaDoJogadorMs = 0;
+        processarTecla(jogo, 'z');
+        avancarTempo(jogo, 16);
+        assert(jogo.portaoFechado && a.monstros[rei].estado == CACANDO);
+        int vidas = jogo.jogador.vidas;
+        a.mapa.celulas[hy][hx + 1] = LAVA;
+        jogo.jogador.vida = 1;
+        jogo.esperaDoJogadorMs = 0;
+        processarTecla(jogo, TECLA_DIREITA);
+        assert(jogo.jogador.vidas == vidas - 1 && jogo.jogador.vida == jogo.jogador.vidaMaxima);
+        assert(!jogo.portaoFechado);
+        assert(a.monstros[rei].estado != CACANDO);
+        assert(Combate::estado().heroi.invencivel > 0);
+    }
+    std::cout << "OK (v1.35): desmaio na lava abre o portão do chefe\n";
+    std::cout << "OK (v1.35): salvar e continuar sem os PP\n";
     std::cout << "OK (v1.34, chefes): o Rei anda na sala e chama guarda, portão fechado, fúria do chefe, casca do Golem, esqueletos do Necromante\n";
     std::cout << "OK (v1.33): combate de ação no solo (golpes, recarga, surpresa, monstros, esquiva, "
                  "status, fumaça, itens, desmaio, rolamento, bloqueio, nível, mira)\n";

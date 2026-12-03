@@ -1,6 +1,7 @@
 // jogo.h
 // -----------------------------------------------------------------------------
-// Estado completo de uma partida e as regras de cada turno.
+// Estado completo de uma partida e as regras do mapa (andar, descansar,
+// itens, escadas, vidas). A luta fica em combate.h.
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -31,11 +32,9 @@ const int NIVEL_INICIAL = 5;
 const int NIVEL_MAXIMO = 50;
 
 // ---- Mensagens importantes ----------------------------------------------------
-// Mensagens BOAS (dourado) e de PERIGO (vermelho) ganham destaque: no mapa
-// aparecem numa faixa no topo; na batalha, as teclas ficam travadas por
-// TEMPO_DE_LEITURA_MS, para o jogador não pular a mensagem sem ler.
+// Mensagens BOAS (dourado) e de PERIGO (vermelho) ganham destaque: aparecem
+// numa faixa no topo do mapa por TEMPO_DA_FAIXA_MS.
 enum TipoMensagem { MSG_NORMAL, MSG_BOA, MSG_PERIGO };
-const int TEMPO_DE_LEITURA_MS = 900;
 const int TEMPO_DA_FAIXA_MS = 3000;
 
 // ---- Atributos que o jogador distribui (Etapa 6) ----------------------------
@@ -74,8 +73,7 @@ struct Jogador {
     int vida, vidaMaxima;
     int ataque, defesa, velocidade;
 
-    int golpes[MAX_GOLPES];    // índices na tabela GOLPES (batalha.h)
-    int pp[MAX_GOLPES];        // usos restantes de cada golpe
+    int golpes[MAX_GOLPES];    // índices na tabela GOLPES (golpes.h)
     int numGolpes;
 
     // Mochila: quantos itens de cada tipo o jogador carrega.
@@ -136,10 +134,9 @@ struct Andar {
 
 struct Jogo {
     uint32_t semente;               // semente da partida (mostrada na ajuda)
-    GeradorAleatorio sorte;         // sorteios do combate
+    GeradorAleatorio sorte;         // sorteios da luta e do mapa
     bool comMonstros;               // false só nos testes automáticos
-    bool modoAutomatico;            // true só nos testes: batalhas sem tela
-    int batalhaPendente;            // monstro que vai lutar (-1 = nenhum)
+    bool modoAutomatico;            // true só nos testes: sem telas, cenas nem dicas
     Andar andares[NUM_ANDARES];     // andares[0] é o andar 1
     int andar;                      // andar atual (1 = primeiro)
 
@@ -153,14 +150,13 @@ struct Jogo {
     int distanciaAteJogador[MAPA_ALTURA][MAPA_LARGURA]; // BFS a partir do jogador
 
     // Tempo real.
-    long long tempoMs;              // tempo de jogo no mapa (não conta menus e batalhas)
+    long long tempoMs;              // tempo de jogo no mapa (não conta menus e cenas)
     int esperaDoJogadorMs;          // quanto falta para o jogador poder dar outro passo
     bool descansando;               // tecla Z: recupera vida (e faz menos barulho)
     // Modo furtivo (v1.17): Shift segurado (versão gráfica) ou a tecla F,
     // que deixa ligado. Passos mais lentos e silenciosos (ver jogo.cpp).
     bool furtivo;                   // furtivo neste momento
     bool furtivoLigado;             // a tecla F deixou ligado
-    int ataqueSurpresa;             // monstro pego de surpresa pelo jogador furtivo (-1 = nenhum)
     int msDeDescanso;
     int segundosDeDescanso;
 
@@ -175,7 +171,6 @@ struct Jogo {
     int monstrosMortos;
     int itensColetados;
     int andarMaisFundo;             // para a pontuação
-    int rodadasDaUltimaBatalha;     // estatística (usada nos testes de equilíbrio)
 
     std::vector<std::string> mensagensDoTurno; // aparecem no topo da tela
     std::vector<std::string> historico;        // últimas mensagens (tecla M)
@@ -246,7 +241,7 @@ void ganharPontosDeAtributo(Jogo& jogo, int quantos);
 // Tecla C: ficha do personagem, onde se distribuem os pontos livres.
 void abrirFicha(Jogo& jogo);
 
-// O jogador desmaiou (batalha perdida ou armadilha): gasta uma vida e volta
+// O jogador desmaiou (na luta ou numa armadilha): gasta uma vida e volta
 // para a entrada do andar. Sem vidas, é o fim do jogo.
 void desmaiar(Jogo& jogo, const std::string& causa);
 // v1.33 (combate de ação, combate.cpp): o herói caiu na luta contra o monstro
@@ -293,7 +288,7 @@ int escolherEmCaixa(const Jogo& jogo, const std::string& titulo,
 void processarTecla(Jogo& jogo, int tecla);
 
 // Faz o tempo do mapa andar "ms" milissegundos: monstros agem, o descanso
-// recupera vida, batalhas começam. Chamada pelo laço principal o tempo todo.
+// recupera vida, a luta acontece (combate.cpp). Chamada pelo laço principal o tempo todo.
 void avancarTempo(Jogo& jogo, int ms);
 
 // Intervalo mínimo entre dois passos do jogador (depende da velocidade).

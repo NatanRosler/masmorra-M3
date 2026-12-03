@@ -24,6 +24,13 @@ namespace Combate {
 namespace {
 
 Estado E;
+
+// O ataque dos monstros no combate de ação, em % do da ficha (equilíbrio,
+// ver tests/equilibrio.cpp).
+const int ATAQUE_NO_COMBATE_DE_ACAO = 140;
+// Quanto o monstro espera entre um golpe e outro: RECARGA_MINIMA + um sorteio
+// até RECARGA_SORTEADA (segundos; os rápidos e os chefes esperam menos).
+const float RECARGA_MINIMA = 1.0f, RECARGA_SORTEADA = 0.6f;
 bool heroiCaiuAgora = false;   // o herói desmaiou neste quadro: o resto do quadro para
 
 int casa(float v) { return (int)std::floor(v + 0.5f); }
@@ -44,7 +51,7 @@ bool doGrupoDoChefe(const Monstro& m) {
 }
 bool ehChefe(const Monstro& m) { return (tipoDe(m).especial & (CHEFE | MINI_CHEFE)) != 0; }
 
-// ---- Fichas de luta (os mesmos números da batalha por turnos) ----------------
+// ---- Fichas de luta (nível, ataque, defesa, precisão, esquiva, crítico) -------
 struct Ficha {
     int nivel = 1, ataque = 1, defesa = 1, precisao = 0, esquiva = 0, critico = 0, arma = -1;
     Elemento elemento = NORMAL;
@@ -88,6 +95,7 @@ Ficha fichaDoMonstro(const Jogo& jogo, int i) {
     if (t.especial & MINI_CHEFE) f.ataque = f.ataque * ataqueDoMiniChefe(salaDoMiniChefe(m.tipo)) / 100;
     // O ambiente fortalece um elemento (Água na caverna, Trevas na cripta, Fogo no vulcão).
     f.ataque = f.ataque * bonusDoAmbiente(jogo.andar, f.elemento) / 100;
+    f.ataque = f.ataque * ATAQUE_NO_COMBATE_DE_ACAO / 100;
     f.defesa = atributoPeloNivel(t.baseDefesa, m.nivel);
     if (E.monstros[i].cascaQuebrada) f.defesa = f.defesa * 7 / 10;
     f.esquiva = esquivaDoMonstro(m);
@@ -96,7 +104,8 @@ Ficha fichaDoMonstro(const Jogo& jogo, int i) {
     return f;
 }
 
-// A fórmula de dano do solo (batalha.cpp), com os efeitos de tempo real.
+// A fórmula de dano (a mesma dos Pokémon clássicos, ver golpes.h), com os
+// efeitos de tempo real.
 int calcularDano(Jogo& jogo, const Ficha& a, const EfeitoDeStatus& ea, const Ficha& b,
                  const EfeitoDeStatus& eb, int golpe, bool certeiro, bool& critico, int& efic) {
     const Golpe& g = GOLPES[golpe];
@@ -360,7 +369,7 @@ void acertarMonstro(Jogo& jogo, int i, int golpe, bool certeiro) {
     auto acordar = [&]() {
         if (m.estado != FUGINDO) m.estado = CACANDO;
         m.turnosSemVerJogador = 0;
-        m.turnosSemBatalha = 0;
+        m.turnosDeTregua = 0;
     };
     if (!surpresa) {
         int acerto = g.precisao + j.precisaoExtra - esquivaDoMonstro(m) - (h.efeito.status == OFUSCADO ? 20 : 0);
@@ -533,7 +542,14 @@ void acertarHeroi(Jogo& jogo, int i, int golpe) {
         sortear(jogo.sorte, 1, 100) <= g.chanceDoEfeito)
         efeitoNoAlvo(jogo, golpe, -1, i);
     if (g.efeito == DRENAR && total > 0) curarMonstro(jogo, i, total / 2);
-    if (j.vida <= 0) heroiCaiu(jogo);
+    if (j.vida <= 0) {
+        heroiCaiu(jogo);
+        return;
+    }
+    // Com a vida pela metade, a dica do golpe Escudo (se ele souber).
+    if (j.vida * 2 < j.vidaMaxima)
+        for (int s = 0; s < j.numGolpes; s++)
+            if (j.golpes[s] == G_ESCUDO) mostrarDica(jogo, DICA_ESCUDO);
 }
 
 // Até onde vai o golpe de um monstro marcado: a área sai de (ax, ay).
@@ -564,7 +580,7 @@ void prepararGolpe(Jogo& jogo, int i, int golpe) {
 
 float recargaDoMonstro(Jogo& jogo, const Monstro& m) {
     const TipoMonstro& t = tipoDe(m);
-    float r = 1.1f + 0.7f * sorteio(jogo);
+    float r = RECARGA_MINIMA + RECARGA_SORTEADA * sorteio(jogo);
     if (t.especial & RAPIDO) r *= 0.75f;
     if (t.especial & (CHEFE | MINI_CHEFE)) r *= 0.8f;
     r = r * dificuldadeAtual().lentidaoDosMonstros / 100.0f;
@@ -642,7 +658,7 @@ void soltarGolpe(Jogo& jogo, int i) {
 bool querAtacar(const Jogo& jogo, const Monstro& m, float& distancia) {
     const Jogador& j = jogo.jogador;
     const Heroi& h = E.heroi;
-    if (!m.vivo || m.estado != CACANDO || m.turnosSemBatalha > 0 || E.fumaca > 0) return false;
+    if (!m.vivo || m.estado != CACANDO || m.turnosDeTregua > 0 || E.fumaca > 0) return false;
     if (j.vida <= 0 || h.invencivel > 0 || jogo.morto || jogo.venceu) return false;
     if (andarAtual(jogo).zonaSegura[j.y][j.x]) return false;   // a lojinha protege
     distancia = std::hypot(h.x - m.x, h.y - m.y);
@@ -707,13 +723,7 @@ void heroiCaiu(Jogo& jogo) {
     if (heroiCaiuAgora) return;
     heroiCaiuAgora = true;
     perderVidaNoMapa(jogo, E.heroi.ultimoAtacante);   // jogo.cpp: perde uma vida e volta à entrada
-    int andar = jogo.andar;
-    int selecionado = E.heroi.selecionado;
-    reiniciar(jogo);
-    E.andarDoEstado = andar;
-    E.heroi.selecionado = selecionado;
-    E.heroi.invencivel = 2.0f;
-    if (!jogo.morto) tocarMusica(MUSICA_MASMORRA);
+    depoisDoDesmaio(jogo);
 }
 
 void derrotar(Jogo& jogo, int i, int elementoDoGolpe) {
@@ -935,7 +945,6 @@ void aprenderNoNivel(Jogo& jogo, int golpe) {
         if (j.golpes[s] == golpe) return;
     if (j.numGolpes < MAX_GOLPES) {
         j.golpes[j.numGolpes] = golpe;
-        j.pp[j.numGolpes] = GOLPES[golpe].ppMaximo;
         E.heroi.recarga[j.numGolpes] = 0;
         j.numGolpes++;
         adicionarMensagem(jogo, "Você aprendeu " + nome + "! (tecla " + std::to_string(j.numGolpes) + ")", MSG_BOA);
@@ -962,7 +971,6 @@ void aprenderNoNivel(Jogo& jogo, int golpe) {
     }
     std::string antigo = GOLPES[j.golpes[lugar]].nome;
     j.golpes[lugar] = golpe;
-    j.pp[lugar] = GOLPES[golpe].ppMaximo;
     E.heroi.recarga[lugar] = 0;
     adicionarMensagem(jogo, "Você esqueceu " + antigo + " e aprendeu " + nome + "!", MSG_BOA);
 }
@@ -981,6 +989,14 @@ void reiniciar(Jogo& jogo) {
     E.andarDoEstado = jogo.andar;
     E.heroi.x = (float)jogo.jogador.x;
     E.heroi.y = (float)jogo.jogador.y;
+}
+
+void depoisDoDesmaio(Jogo& jogo) {
+    int selecionado = E.heroi.selecionado;
+    reiniciar(jogo);
+    E.heroi.selecionado = selecionado;
+    E.heroi.invencivel = 2.0f;
+    if (!jogo.morto) tocarMusica(MUSICA_MASMORRA);
 }
 
 float alcanceUtil(int golpe) {
@@ -1235,8 +1251,8 @@ bool curarStatusDoHeroi(Jogo&) {
 
 void recarregarGolpes(Jogo& jogo) {
     for (int s = 0; s < MAX_GOLPES; s++) E.heroi.recarga[s] = 0;
-    Jogador& j = jogo.jogador;
-    for (int s = 0; s < j.numGolpes; s++) j.pp[s] = GOLPES[j.golpes[s]].ppMaximo;
+    E.heroi.entreGolpes = 0;
+    (void)jogo;
 }
 
 void bombaDeFumaca(Jogo& jogo) {
@@ -1272,7 +1288,7 @@ bool beberPocao(Jogo& jogo) {
     int curaPequena = j.vidaMaxima * TIPOS_DE_ITEM[I_POCAO_DE_VIDA].curaPorcento / 100;
     // A pequena, se ela já enche a vida (ou se for a única); senão, a grande.
     int tipo = (pequena > 0 && (curaPequena >= falta || grande <= 0)) ? I_POCAO_DE_VIDA : I_POCAO_GRANDE;
-    if (!usarItemForaDaBatalha(jogo, tipo)) return false;
+    if (!usarItem(jogo, tipo)) return false;
     E.heroi.pocaoCd = 1.0f;
     return true;
 }

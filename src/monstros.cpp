@@ -23,109 +23,46 @@ const TipoMonstro TIPOS_DE_MONSTRO[] = {
     { "rato", "o", 'r', { 170, 140, 110 }, NORMAL,
       35, 50, 35, 70,   45,
       { G_MORDIDA, G_ROSNADO, G_ATAQUE_RAPIDO }, 3,
-      { "",
-        "     _     _",
-        "    (o)___(o)",
-        "     ( o.o )____",
-        "      (=Y=)     )~~~~",
-        "      ^^  ^^^^^^",
-        "" },
       1, 4, 30, 0 },
 
     { "kobold", "o", 'k', { 210, 140, 80 }, FOGO,
       40, 55, 50, 40,   55,
       { G_BRASA, G_ARRANHAO, G_ROSNADO }, 3,
-      { "          (",
-        "     /\\  )*)",
-        "    (o>\\ |",
-        "    /|_|\\|",
-        "     |_|  |",
-        "     / \\",
-        "    ^   ^" },
       1, 4, 30, 0 },
 
     { "chacal", "o", 'j', { 215, 175, 105 }, NORMAL,
       40, 60, 40, 85,   60,
       { G_MORDIDA, G_ATAQUE_RAPIDO }, 2,
-      { "",
-        "    /\\___/\\",
-        "   /  o o  \\_____",
-        "   \\   w   /     \\~",
-        "    \\_____/|_|_|_|",
-        "",
-        "" },
       2, 6, 20, RAPIDO | EM_BANDO },
 
     { "macaco", "o", 'm', { 175, 125, 80 }, PLANTA,
       50, 55, 45, 75,   70,
       { G_ARRANHAO, G_FOLHA_NAVALHA, G_ROSNADO }, 3,
-      { "      .--.",
-        "    _/ oo \\_",
-        "   (  (__)  )",
-        "    \\  ==  /",
-        "    /|    |\\",
-        "   ' |____| '",
-        "" },
       2, 6, 15, MEDROSO },
 
     { "sapo", "o", 't', { 110, 170, 200 }, AGUA,
       60, 50, 55, 40,   75,
       { G_JATO_DAGUA, G_LINGUA_GRUDENTA }, 2,
-      { "",
-        "     (o)    (o)",
-        "    /  ------  \\",
-        "   (   \\____/   )",
-        "    \\_/      \\_/",
-        "",
-        "" },
       2, 6, 15, 0 },
 
     { "goblin", "o", 'g', { 120, 190, 90 }, VENENO,
       55, 70, 55, 55,   90,
       { G_FERRAO_VENENOSO, G_GOLPE, G_GRITO_DE_GUERRA }, 3,
-      { "    \\/\\/\\/",
-        "   <( > < )>   /",
-        "     ( ^^ )   /",
-        "    --|##|---+",
-        "      |##|",
-        "      /  \\",
-        "     ^    ^" },
       3, 9, 25, 0 },
 
     { "morcego vampiro", "o", 'v', { 165, 120, 190 }, NORMAL,
       55, 60, 45, 95,   95,
       { G_SUGAR_SANGUE, G_ATAQUE_RAPIDO, G_HIPNOSE }, 3,
-      { "",
-        "  /\\_          _/\\",
-        " /   \\_ (\\_/) _/   \\",
-        " \\_    \\(o o)/    _/",
-        "   \\___/ \\v/ \\___/",
-        "",
-        "" },
       6, 12, 20, RAPIDO | ERRATICO },
 
     { "ogro", "o", 'O', { 175, 135, 75 }, PEDRA,
        90,  80, 70, 35, 160,
       { G_ESMAGAR, G_RUGIDO, G_GOLPE }, 3,
-      { "      ______",
-        "     / o  o \\",
-        "    |  (__)  |",
-        "    |  \\==/  |",
-        "   /|________|\\",
-        "  (_|  |  |  |_)",
-        "     _|    |_" },
       9, 13, 15, QUEBRA_CAIXAS },
 
     { "naga", "a", 'N', { 70, 185, 165 }, AGUA,
       95, 75, 80, 70,  180,
       { G_CHICOTE_DAGUA, G_HIPNOSE, G_FERRAO_VENENOSO }, 3,
-      { "      .----.",
-        "     / o  o \\",
-        "     \\  ~~  /___",
-        "      \\____/    \\",
-        "       \\___   ___)",
-        "           \\_/~~",
-        "" },
       8, 12, 10, 0 },
 
     // O GNOMO VIGIA: fraco, mas quando vê o jogador sopra a corneta e acorda
@@ -134,77 +71,35 @@ const TipoMonstro TIPOS_DE_MONSTRO[] = {
     { "gnomo vigia", "o", 'G', { 215, 90, 90 }, NORMAL,
       45, 50, 40, 75,   70,
       { G_ARRANHAO, G_ROSNADO, G_ATAQUE_RAPIDO }, 3,
-      { "        /\\",
-        "       /  \\",
-        "      /____\\    __",
-        "      (o  o)  _/ /",
-        "      (\\__/)=(__/",
-        "      /|  |\\",
-        "       d  b" },
       3, 9, 12, VIGIA },
 
     // A SOMBRA: só aparece de perto (2 casas) ou perto de uma tocha.
-    // Na batalha é difícil de acertar, mas tem pouca vida.
+    // Na luta é difícil de acertar, mas tem pouca vida.
     { "sombra", "a", 'W', { 120, 100, 170 }, NORMAL,
       45, 75, 40, 90,  120,
       { G_ARRANHAO, G_HIPNOSE, G_ATAQUE_RAPIDO }, 3,
-      { "       .-~~-.",
-        "      / O  O \\",
-        "     |   ..   |",
-        "     |  .  .  |",
-        "      \\ ~  ~ /",
-        "       ~ ~~ ~",
-        "" },
       7, 12, 12, SOMBRIO },
 
     // ---- v1.23: um monstro novo para cada tema ----------------------------------
-    // A ARANHA tece teias pelo mapa; na batalha, a Teia faz perder a vez.
+    // A ARANHA tece teias pelo mapa; o golpe Teia prende o herói.
     { "aranha", "a", 'a', { 150, 120, 200 }, VENENO,
       45, 65, 40, 80,   75,
       { G_FERRAO_VENENOSO, G_TEIA, G_MORDIDA }, 3,
-      { "   \\  _  //",
-        "  \\ (o o) //",
-        "   =(  V  )=",
-        "  // (___) \\",
-        "   //     \\",
-        "",
-        "" },
       2, 6, 18, TECE_TEIA },
     // O FUNGO fica parado entre os cogumelos da caverna até o jogador chegar perto.
     { "fungo", "o", 'f', { 120, 180, 255 }, PLANTA,
       70, 50, 65, 25,   80,
       { G_ESPOROS, G_ESPINHOS, G_ACIDO }, 3,
-      { "    .-'~~'-.",
-        "   / o  O  o\\",
-        "  '-.______.-'",
-        "     | o o|",
-        "     |  ~ |",
-        "    _|____|_",
-        "" },
       4, 6, 15, DISFARCADO },
     // O ESQUELETO anda em dupla e se monta de novo uma vez.
     { "esqueleto", "o", 'e', { 225, 225, 210 }, NORMAL,
       40, 60, 55, 45,  110,
       { G_INVESTIDA, G_GOLPE_DUPLO, G_ROSNADO }, 3,
-      { "      .-.",
-        "     (o.o)  |",
-        "      |=|  -+-",
-        "     /|=|\\/ |",
-        "      |=|",
-        "     _/ \\_",
-        "" },
       7, 9, 24, EM_BANDO | REMONTA },
     // A SALAMANDRA é rápida e anda por cima da lava.
     { "salamandra", "a", 's', { 255, 140, 60 }, FOGO,
       60, 70, 50, 95,  140,
       { G_BRASA, G_LABAREDA, G_ATAQUE_RAPIDO }, 3,
-      { "",
-        "  ~)        __",
-        " (~(  ____ /o \\",
-        "  \\_/    \\__/",
-        "    /_/  /_/",
-        "",
-        "" },
       10, 12, 20, RAPIDO | ANDA_NA_LAVA },
 
     // O MÍMICO: um baú dourado que morde. Nunca aparece por sorteio
@@ -212,13 +107,6 @@ const TipoMonstro TIPOS_DE_MONSTRO[] = {
     { "mímico", "o", 'M', { 230, 190, 80 }, NORMAL,
        85,  75, 75, 45, 150,
       { G_MORDIDA, G_ESMAGAR, G_LINGUA_GRUDENTA }, 3,
-      { "   ____________",
-        "  /   _    _   \\",
-        " |   (o)  (o)   |",
-        " |\\/\\/\\/\\/\\/\\/\\|",
-        " |    ~~~~~~    |",
-        " |/\\/\\/\\/\\/\\/\\/|",
-        "  \\____________/" },
       1, 10, 0, 0 },
 
     // O CHEFE FINAL: nunca aparece por sorteio (frequência 0); é colocado no
@@ -226,13 +114,6 @@ const TipoMonstro TIPOS_DE_MONSTRO[] = {
     { "Senhor das Profundezas", "o", 'S', { 200, 60, 70 }, NORMAL,
       100, 85, 75, 70,  400,       // (a vida do chefe é fixa desde a v1.23.1: Dificuldade::vidaDoChefe)
       { G_ESMAGAR, G_GOLPE_SOMBRIO, G_RUGIDO, G_HIPNOSE }, 4,
-      { "     /\\_/\\____/\\_/\\",
-        "    (  @        @  )",
-        "     \\   ______   /",
-        "    __\\ |VVVVVV| /__",
-        "   /   \\|^^^^^^|/   \\",
-        "  /  /\\  \\____/  /\\  \\",
-        "    /  \\        /  \\" },
       13, 13, 0, CHEFE | QUEBRA_CAIXAS },
 
     // ---- v1.24: os mini-chefes (no fim da tabela: os números das espécies
@@ -243,46 +124,18 @@ const TipoMonstro TIPOS_DE_MONSTRO[] = {
     { "Rei Goblin", "o", 'R', { 120, 220, 90 }, PEDRA,
       100, 80, 70, 60,  250,
       { G_PEDRADA, G_GOLPE_DUPLO, G_GRITO_DE_GUERRA, G_ESMAGAR }, 4,
-      { "       _ ^ _ ^ _",
-        "      | V V V V |",
-        "    /\\(  o   o )/\\",
-        "      (  \\WWW/  )",
-        "    __/|  $$$  |\\__",
-        "      / |_____| \\",
-        "        _|   |_" },
       3, 3, 0, MINI_CHEFE },
     { "Rainha Aranha", "a", 'A', { 160, 110, 210 }, VENENO,
       100, 80, 65, 80,  300,
       { G_FERRAO_VENENOSO, G_TEIA, G_ACIDO_CORROSIVO, G_MORDIDA }, 4,
-      { "        _^^^_",
-        "   \\\\  (o o o)  //",
-        "    \\\\( v   v )//",
-        "   --(  /---\\  )--",
-        "   //(   >-<   )\\\\",
-        "  // (___/ \\___) \\\\",
-        "         V V" },
       6, 6, 0, MINI_CHEFE },
     { "Necromante", "o", 'n', { 170, 120, 220 }, TREVAS,
       100, 85, 65, 70,  350,
       { G_PULSO_DAS_TREVAS, G_ECLIPSE, G_HIPNOSE, G_TOQUE_SOMBRIO }, 4,
-      { "  *       ___",
-        "  |      /   \\",
-        "  |     | x x |",
-        "  |      \\_^_/",
-        "  |-o   /|   |\\",
-        "  |    / |   | \\",
-        "  |   /__|___|__\\" },
       9, 9, 0, MINI_CHEFE },
     { "Golem de Magma", "o", 'L', { 255, 130, 50 }, PEDRA,
       100, 85, 90, 40,  400,
       { G_ESMAGAR, G_PEDRADA, G_MURALHA_DE_PEDRA, G_RUGIDO }, 4,
-      { "       ______",
-        "      [ *  * ]",
-        "   ___[______]___",
-        "  [   ] [::] [   ]",
-        "  [___] [::] [___]",
-        "       [_][_]",
-        "      [__][__]" },
       12, 12, 0, MINI_CHEFE },
 };
 const int NUM_TIPOS_DE_MONSTRO = sizeof(TIPOS_DE_MONSTRO) / sizeof(TIPOS_DE_MONSTRO[0]);
@@ -424,7 +277,7 @@ int esquivaDoMonstro(const Monstro& m) {
 // jogador descansa, faz menos barulho e o alcance cai pela metade.
 const int ALCANCE_DE_PERCEPCAO = 14;
 
-// Quantos turnos um monstro caçando segue o rastro antes de desistir.
+// Quantas ações um monstro caçando segue o rastro antes de desistir.
 const int PACIENCIA_DA_CACADA = 20;
 
 const TipoMonstro& tipoDe(const Monstro& m) {
@@ -543,7 +396,7 @@ static void criarMonstro(Andar& andar, int tipo, int x, int y, int nivel, Estado
     m.cornetas = 0;
     m.vida = vidaMaximaDoMonstro(m);
     m.elemento = TIPOS_DE_MONSTRO[tipo].elemento;   // trocado pelo sorteado em jogo.cpp
-    m.turnosSemBatalha = 0;
+    m.turnosDeTregua = 0;
     m.atordoadoMs = 0;
     m.carregaChave = false;
     // Começam com relógios diferentes, para não andarem todos juntos.
@@ -915,7 +768,7 @@ void casasQueOuvemACorneta(const Mapa& mapa, int origemX, int origemY, bool ouve
     }
 }
 
-// Quantos turnos os monstros que ouviram a corneta seguem até o jogador,
+// Quantas ações os monstros que ouviram a corneta seguem até o jogador,
 // mesmo sem vê-lo (guardado como turnosSemVerJogador negativo).
 const int TURNOS_DE_ALERTA = 25;
 
@@ -975,8 +828,8 @@ static void fugirParaLonge(Jogo& jogo, Monstro& m) {
 //   0 cornetas: age como os outros até perceber o jogador; aí sopra e foge.
 //   1 corneta : corre até o lugar longe e fica lá, quieto. Se o jogador
 //               aparecer de novo, sopra outra vez e fica para lutar.
-//   2 cornetas: não sai do lugar; luta quando o jogador encostar.
-// Devolve 1 se começou a batalha, 0 se já agiu, -1 para seguir o normal.
+//   2 cornetas: não sai do lugar; ataca quando o jogador chega perto.
+// Devolve 0 se já agiu, -1 para seguir o normal.
 static int agirComoVigia(Jogo& jogo, Monstro& m, int indice, bool percebe) {
     if (m.cornetas >= 2) {
         (void)indice;   // v1.33: parado no lugar; ataca no mapa quando alcança (combate.cpp)
@@ -1005,41 +858,41 @@ static int agirComoVigia(Jogo& jogo, Monstro& m, int indice, bool percebe) {
 // v1.23.1: o guarda-costas do chefe dorme e acorda junto com ele e nunca se
 // afasta mais de 2 casas dele (não sai caçando sozinho).
 // v1.33: na luta (o chefe caçando, com a sala), ele persegue o herói na sala.
-static bool agirComoGuarda(Jogo& jogo, Monstro& m, int indice, const Monstro& chefe) {
+static void agirComoGuarda(Jogo& jogo, Monstro& m, int indice, const Monstro& chefe) {
     m.estado = chefe.estado == DORMINDO ? DORMINDO : chefe.estado == FUGINDO ? CACANDO : chefe.estado;
-    if (m.estado == DORMINDO) return false;
+    if (m.estado == DORMINDO) return;
     const Andar& andar = andarAtual(jogo);
     if (m.estado == CACANDO && andar.salaDoChefe.existe && dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) {
         lutarNaSala(jogo, m, indice);
-        return false;
+        return;
     }
     int dx = std::abs(m.x - chefe.x), dy = std::abs(m.y - chefe.y);
     if ((dx > dy ? dx : dy) > 2) {
         static int pertoDoChefe[MAPA_ALTURA][MAPA_LARGURA];
         calcularDistancias(mapaAtual(jogo), chefe.x, chefe.y, pertoDoChefe);
         moverParaMelhorVizinho(jogo, m, pertoDoChefe, true);
-        return false;
+        return;
     }
     // v1.33: perto do chefe, fica parado; ataca no mapa quando alcança (combate.cpp).
     (void)indice;
-    return false;
+    return;
 }
 
-// Uma ação do monstro. Devolve true se ele alcançou o jogador (começa a batalha).
-static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
+// Uma ação do monstro (andar, acordar, fugir...; os golpes ficam em combate.cpp).
+static void agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
     const TipoMonstro& t = tipoDe(m);
     Andar& andar = andarAtual(jogo);
     // v1.24: o mini-chefe espera na sala dele (a luta começa quando o jogador
     // entra). v1.33: na luta, ele persegue o herói pela sala.
     if (t.especial & MINI_CHEFE) {
         if (m.estado == CACANDO && dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) lutarNaSala(jogo, m, indice);
-        return false;
+        return;
     }
     // O chefe final, caçando, também luta dentro do salão do trono.
     if ((t.especial & CHEFE) && m.estado == CACANDO && andar.salaDoChefe.existe &&
         dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) {
         lutarNaSala(jogo, m, indice);
-        return false;
+        return;
     }
     int distancia = jogo.distanciaAteJogador[m.y][m.x];
 
@@ -1053,12 +906,12 @@ static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
 
     if (t.especial & VIGIA) {
         int r = agirComoVigia(jogo, m, indice, vejoJogador && distancia <= alcance);
-        if (r >= 0) return r == 1;
+        if (r >= 0) return;
     }
     if (m.guarda) {
         for (int i = 0; i < andar.numMonstros; i++) {
             const Monstro& c = andar.monstros[i];
-            if (c.vivo && (tipoDe(c).especial & (CHEFE | MINI_CHEFE))) return agirComoGuarda(jogo, m, indice, c);
+            if (c.vivo && (tipoDe(c).especial & (CHEFE | MINI_CHEFE))) { agirComoGuarda(jogo, m, indice, c); return; }
         }
         // (sem chefe vivo, o guarda age como um ogro comum)
     }
@@ -1078,7 +931,7 @@ static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
                 tocarSom(SOM_FOLHAS);
                 adicionarMensagem(jogo, "Aquele cogumelo se mexeu! Era um fungo!", MSG_PERIGO);
             }
-            return false;
+            return;
         }
         if (vejoJogador && acorda) {
             m.estado = CACANDO;
@@ -1087,7 +940,7 @@ static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
                 adicionarMensagem(jogo, comMaiuscula(nomeDoMonstro(jogo, m)) + " acorda!");
             }
         }
-        return false;
+        return;
     }
 
     // ---- VAGANDO: anda por aí até perceber o jogador -----------------------
@@ -1100,7 +953,7 @@ static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
             }
         } else {
             vagar(jogo, m);
-            return false;
+            return;
         }
     }
 
@@ -1117,19 +970,19 @@ static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
         if (m.vida * 2 > vidaMaxima) {
             m.estado = CACANDO;
             m.turnosSemVerJogador = 0;
-            return false;
+            return;
         }
         moverParaMelhorVizinho(jogo, m, jogo.distanciaAteJogador, false);
-        return false;
+        return;
     }
 
     // ---- CACANDO -----------------------------------------------------------
     // v1.33: alcança o herói com algum golpe: fica parado e ataca no mapa
     // (combate.cpp marca a área do golpe no chão antes).
-    if (Combate::segurarPosicao(jogo, indice)) return false;
+    if (Combate::segurarPosicao(jogo, indice)) return;
     if ((t.especial & ERRATICO) && chance(jogo.sorte, 33)) {
         moverAoAcaso(jogo, m);
-        return false;
+        return;
     }
     if (vejoJogador) {
         // Vê o jogador: segue o caminho mais curto (BFS a partir do jogador).
@@ -1148,7 +1001,7 @@ static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
             escolherDestino(jogo, m);
         }
     }
-    return false;
+    return;
 }
 
 // Uma teia em (x, y), se for um chão comum (longe de portas e escadas, fora
@@ -1179,7 +1032,7 @@ int intervaloDoMonstro(const Monstro& m) {
 
 void agirMonstros(Jogo& jogo, int ms) {
     Andar& andar = andarAtual(jogo);
-    for (int i = 0; i < andar.numMonstros && jogo.batalhaPendente < 0; i++) {
+    for (int i = 0; i < andar.numMonstros; i++) {
         Monstro& m = andar.monstros[i];
         if (!m.vivo) continue;
         // Atordoado por uma caixa: fica parado até passar o tempo.
@@ -1199,11 +1052,11 @@ void agirMonstros(Jogo& jogo, int ms) {
         int lentidao = (tipoDe(m).especial & ERRATICO) ? 1 : multiplicadorDoPasso(andar, m.x, m.y);
         while (m.vivo && m.tempoAcumulado >= intervaloDoMonstro(m) * lentidao) {
             m.tempoAcumulado -= intervaloDoMonstro(m) * lentidao;
-            if (m.turnosSemBatalha > 0) m.turnosSemBatalha--;
+            if (m.turnosDeTregua > 0) m.turnosDeTregua--;
             // O ogro (e o chefe) despedaça as caixas que estão encostadas nele.
             if ((tipoDe(m).especial & QUEBRA_CAIXAS) && m.estado != DORMINDO) quebrarCaixasPerto(jogo, m);
             int antesX = m.x, antesY = m.y;
-            if (agirUmaVez(jogo, m, i)) return; // batalha: os outros esperam
+            agirUmaVez(jogo, m, i);
             // Andou para cima de uma armadilha?
             if (m.x != antesX || m.y != antesY) armadilhaPegaMonstro(jogo, m);
             // A aranha deixa uma teia onde estava (às vezes).

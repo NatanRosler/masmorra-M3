@@ -1,5 +1,5 @@
 // Substitui apenas o terminal por entrada/saída da raylib. As regras do jogo
-// continuam nos arquivos jogo.cpp, batalha.cpp, monstros.cpp, itens.cpp etc.
+// continuam nos arquivos jogo.cpp, combate.cpp, monstros.cpp, itens.cpp etc.
 #include "versao.h"
 #include "terminal.h"
 #include "visual.h"
@@ -85,7 +85,7 @@ void finalizarTerminal() {
 }
 static int teclaDoFrame() {
     if (WindowShouldClose()) {
-        // A batalha e os menus antigos esperam por teclas em loops internos.
+        // Os menus e as telas esperam por teclas em loops internos.
         // Encerrar aqui evita ficar preso caso a janela seja fechada neles.
         // Antes, a partida é salva para o "Continuar" do menu.
         salvarPartidaEmAndamento();
@@ -108,7 +108,7 @@ static int teclaDoFrame() {
         return TECLA_ENTER;
     }
     if (IsKeyPressed(KEY_BACKSPACE)) return 8;
-    // WASD funciona como as setas (v1.26: também nos menus e na batalha).
+    // WASD funciona como as setas (v1.26: também nos menus).
     if (!modoTexto) {
         if (IsKeyPressed(KEY_W) || IsKeyPressedRepeat(KEY_W)) return TECLA_CIMA;
         if (IsKeyPressed(KEY_A) || IsKeyPressedRepeat(KEY_A)) return TECLA_ESQUERDA;

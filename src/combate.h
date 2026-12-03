@@ -21,7 +21,7 @@
 // -----------------------------------------------------------------------------
 #pragma once
 #include "acao.h"
-#include "batalha.h"
+#include "golpes.h"
 #include "monstros.h"
 
 struct Jogo;
@@ -36,7 +36,7 @@ const float DURACAO_DA_FUMACA = 5.0f;
 // golpes saíam juntos no mesmo quadro.
 const float INTERVALO_ENTRE_GOLPES = 0.4f;
 
-// Efeitos de status em tempo real (usam o enum Status de batalha.h).
+// Efeitos de status em tempo real (usam o enum Status de golpes.h).
 struct EfeitoDeStatus {
     int status = SEM_STATUS;   // um por vez, como no Pokémon
     float tempo = 0;           // segundos que ainda faltam
@@ -132,6 +132,10 @@ Estado& estado();
 
 // Começo de partida, desmaio: zera tudo (recargas, efeitos, projéteis).
 void reiniciar(Jogo& jogo);
+
+// Depois de um desmaio (na luta, na lava ou numa armadilha): o combate
+// recomeça do zero, com o golpe escolhido e 2 s de invencibilidade.
+void depoisDoDesmaio(Jogo& jogo);
 
 // Um passo do combate (o jogo chama em avancarTempo, com o tempo que passou).
 void atualizar(Jogo& jogo, int ms);

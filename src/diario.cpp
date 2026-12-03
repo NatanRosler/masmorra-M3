@@ -129,7 +129,7 @@ std::vector<Anotacao> anotacoesDoDiario(const Jogo& jogo) {
                     pontos = { "Vende e compra itens", "Monstros e caixas têm moedas", "A loja volta mais abaixo" };
                     break;
                 case NPC_ESPIRITO:
-                    pontos = { "O chefe espera no andar 13", "Dele não se foge: só se vence", "Encheu a vida e os PP" };
+                    pontos = { "O chefe espera no andar 13", "Dele não se foge: só se vence", "Encheu a vida e aprontou os golpes" };
                     break;
                 case NPC_VIAJANTE:
                     pontos = { "Estava perdido e ferido", "Deu um cristal pela ajuda" };
