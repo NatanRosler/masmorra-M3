@@ -1,3 +1,4 @@
+#include "posicao_suave.h"
 // CAMADA VISUAL 2D. Usa o Jogo original como fonte dos dados. Nenhuma regra
 // de movimento, luta, visão, inventário ou IA foi refeita aqui.
 #include "tela.h"
@@ -1043,6 +1044,9 @@ void faixaDeDestaque(const Jogo& jogo) {
 struct PosicaoSuave { float x, y; };
 PosicaoSuave jogadorSuave;
 PosicaoSuave jogadorLivre;
+PosicaoInterpolada jogadorDaRede;
+std::string nomeDaPosicaoDaRede;
+int vagaDaPosicaoDaRede = -1;
 int andarDaPosicaoLivre = -1;
 PosicaoSuave monstrosSuaves[MAX_MONSTROS];
 int andarDesenhado = -1;
@@ -1059,7 +1063,7 @@ int temaDoTitulo=0;
 uint32_t sementeDesenhada=0;
 void atualizarPosicoesSuaves(const Jogo& jogo) {
     double agora=GetTime();
-    float dt=(float)std::min(0.1,agora-ultimoQuadroDoMapa);
+    float dt=(float)std::clamp(agora-ultimoQuadroDoMapa,0.0,0.1);
     ultimoQuadroDoMapa=agora;
     bool outraPartida=(sementeDesenhada!=jogo.semente);
     bool novoAndar=(andarDesenhado!=jogo.andar) || outraPartida;
@@ -1076,13 +1080,21 @@ void atualizarPosicoesSuaves(const Jogo& jogo) {
     }
     // O controlador gráfico fornece a posição exata; a grade continua sendo
     // a referência para visão, monstros e eventos. Em teletransportes, alinhar.
-    if (andarDaPosicaoLivre == jogo.andar &&
+    if (RedeMulti::convidado()) {
+        const auto& h = Multi::heroiDe(Multi::local());
+        bool reiniciar = novoAndar || nomeDaPosicaoDaRede != jogo.jogador.nome || vagaDaPosicaoDaRede != Multi::local();
+        jogadorDaRede.atualizar(h.x,h.y,dt,reiniciar);
+        nomeDaPosicaoDaRede = jogo.jogador.nome;
+        vagaDaPosicaoDaRede = Multi::local();
+        jogadorSuave = {jogadorDaRede.x,jogadorDaRede.y};
+    } else if (andarDaPosicaoLivre == jogo.andar &&
         (int)std::floor(jogadorLivre.x + 0.5f) == jogo.jogador.x &&
         (int)std::floor(jogadorLivre.y + 0.5f) == jogo.jogador.y) {
         jogadorSuave = jogadorLivre;
     } else {
         jogadorSuave = {(float)jogo.jogador.x, (float)jogo.jogador.y};
     }
+    if (!RedeMulti::convidado()) jogadorDaRede.limpar();
     const Andar& a=andarAtual(jogo);
     for(int i=0;i<a.numMonstros;i++) seguir(monstrosSuaves[i],a.monstros[i].x,a.monstros[i].y,novoAndar,dt);
 }
@@ -2050,7 +2062,9 @@ void barraDoChefe(const Jogo& jogo) {
 // ---------------------------------------------------------------------------
 namespace MultiNaTela {
 // Cada colega anda suave entre as fotos que chegam da rede.
-PosicaoSuave colegas[Multi::MAX_JOGADORES];
+PosicaoInterpolada colegas[Multi::MAX_JOGADORES];
+std::string nomesInterpolados[Multi::MAX_JOGADORES];
+uint32_t sementeDosColegas=0;
 int andarDosColegas=-1;
 double ultimoQuadro=0;
 
@@ -2163,17 +2177,17 @@ void desenharPainel(const Jogo& jogo) {
 // ---- Os colegas no mapa ----
 void atualizarColegas(const Jogo& jogo) {
     double agora=GetTime();
-    float dt=(float)std::min(0.1,agora-ultimoQuadro);
+    float dt=(float)std::clamp(agora-ultimoQuadro,0.0,0.1);
     ultimoQuadro=agora;
-    bool pular=andarDosColegas!=jogo.andar;
+    bool pular=andarDosColegas!=jogo.andar || sementeDosColegas!=jogo.semente;
     andarDosColegas=jogo.andar;
+    sementeDosColegas=jogo.semente;
     for(int k=0;k<Multi::MAX_JOGADORES;k++) {
-        if(!Multi::ocupado(k)) continue;
+        if(!Multi::ocupado(k)) { colegas[k].limpar(); nomesInterpolados[k].clear(); continue; }
         const Combate::Heroi& h=Multi::heroiDe(k);
-        PosicaoSuave& s=colegas[k];
-        if(pular || std::fabs(s.x-h.x)>2.5f || std::fabs(s.y-h.y)>2.5f) { s.x=h.x; s.y=h.y; continue; }
-        s.x=Efeitos::aproximar(s.x,h.x,18,dt);
-        s.y=Efeitos::aproximar(s.y,h.y,18,dt);
+        const std::string& nome=Multi::jogadorDe(jogo,k).nome;
+        colegas[k].atualizar(h.x,h.y,dt,pular || nomesInterpolados[k]!=nome);
+        nomesInterpolados[k]=nome;
     }
 }
 // O desenho de um herói (o local também, quando está caído).
@@ -2200,7 +2214,7 @@ void desenharHeroiNoMapa(const Jogo& jogo,int k,float hx,float hy) {
     }
 }
 void desenharColegas(const Jogo& jogo) {
-    if(!Multi::ligado()) return;
+    if(!Multi::ligado()) { andarDosColegas=-1; for(auto& p:colegas) p.limpar(); return; }
     atualizarColegas(jogo);
     for(int k=0;k<Multi::MAX_JOGADORES;k++) {
         if(k==Multi::local() || !Multi::ocupado(k)) continue;

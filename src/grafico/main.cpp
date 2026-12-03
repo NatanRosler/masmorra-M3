@@ -172,7 +172,6 @@ bool jogarPartida(Jogo& jogo) {
     if (!convidado) Combate::reiniciar(jogo);   // v1.33: recargas e efeitos não vão no save
     bool cliqueNoMapa = false;  // o botão esquerdo foi apertado no mapa (não num botão)
     long long ultimoInstante = relogioMs();
-    float suaveX = Combate::estado().heroi.x, suaveY = Combate::estado().heroi.y;   // convidado: o herói desliza
 
     while (jogo.rodando) {
         if (!garantirTamanhoDaJanela()) { sair = true; break; }
@@ -183,18 +182,7 @@ bool jogarPartida(Jogo& jogo) {
             lerTecla();
             break;
         }
-        if (convidado) {
-            // O herói do convidado vem nas fotos: desliza até a posição delas.
-            const Combate::Heroi& h = Combate::estado().heroi;
-            float dt = std::clamp((relogioMs() - ultimoInstante) / 1000.0f, 0.0f, 0.1f);
-            if (std::fabs(suaveX - h.x) > 2.5f || std::fabs(suaveY - h.y) > 2.5f) { suaveX = h.x; suaveY = h.y; }
-            float f = 1.0f - std::exp(-18.0f * dt);
-            suaveX += (h.x - suaveX) * f;
-            suaveY += (h.y - suaveY) * f;
-            definirPosicaoLivre(suaveX, suaveY, jogo.andar);
-        } else {
-            caminhada.sincronizar(jogo);
-        }
+        if (!convidado) caminhada.sincronizar(jogo);
         desenharJogo(jogo);   // (no multiplayer, a rede e o mundo andam aqui dentro)
 
         // Fim da partida (vitória ou derrota): pontuação e ranking.
@@ -213,6 +201,8 @@ bool jogarPartida(Jogo& jogo) {
             continue;
         }
 
+        // Se uma tecla abrir uma tela modal, não repetir o comando anterior.
+        if (convidado) RedeMulti::estadoLocal({});
         int tecla = lerTeclaComEspera(0);
         long long agora = relogioMs();
         int ms = (int)std::clamp(agora-ultimoInstante,0LL,250LL);
@@ -223,6 +213,8 @@ bool jogarPartida(Jogo& jogo) {
             if (resposta >= 0) { RedeMulti::acao(jogo, {RedeMulti::A_RESPOSTA, npc, resposta, 0}); tecla = TECLA_NENHUMA; }
         }
         if (tecla == TECLA_ESC) {
+            if (rede) RedeMulti::estadoLocal({});
+            cliqueNoMapa = false;
             int acao = mostrarMenuDePausa(rede);
             if (acao == 1) jogo.rodando = false;
             if (acao == 2) { jogo.rodando = false; sair = true; }
@@ -313,7 +305,7 @@ bool jogarPartida(Jogo& jogo) {
         } else {
             Combate::mirar(jogo, alvo.x, alvo.y);
             if (atirar) Combate::usarGolpe(jogo, alvo.x, alvo.y);
-            if (comando) processarTecla(jogo,tecla);
+            if (comando) { processarTecla(jogo,tecla); caminhada.sincronizar(jogo); }
             else {
                 direcaoSegurada(dx,dy);
                 if (!dx && !dy) direcaoDaTecla(tecla,dx,dy);
@@ -327,7 +319,7 @@ bool jogarPartida(Jogo& jogo) {
             e.dx = dx; e.dy = dy;
             e.mirX = alvo.x; e.mirY = alvo.y;
             e.atirar = atirar;
-            e.shift = shiftSegurado();
+            e.shift = IsWindowFocused() && shiftSegurado();
             e.interagir = IsKeyDown(KEY_E) && IsWindowFocused();
             RedeMulti::estadoLocal(e);
         }
