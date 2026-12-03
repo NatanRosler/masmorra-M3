@@ -22,7 +22,7 @@ void mostrarHistoria(const Jogo&, const std::vector<std::string>&) {}
 void cenaDaCorneta(const Jogo&, int, bool) {}
 void cenaDoChefe(const Jogo&, int, const std::vector<std::string>&, bool) {}
 int escolherNaFicha(const Jogo&, int&) { return -1; }
-int escolherNaMochila(const Jogo&, const std::vector<int>&, int&) { return -1; }
+EscolhaMochila escolherNaMochila(const Jogo&, const std::vector<int>&, int&) { return {}; }
 bool mochilaMostraEquipamento() { return true; }
 int escolherGolpeParaEsquecer(const Jogo&, int, bool) { return -1; }
 void alternarMapaInteiro() {}

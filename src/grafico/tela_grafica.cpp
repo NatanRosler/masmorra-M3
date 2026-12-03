@@ -3541,7 +3541,17 @@ void cartaoDoGolpe(Rectangle r,const Jogador& j,int slot) {
           r.x+62,r.y+58,13,{110,125,150,255});
 }
 
-void desenhar(const Jogo& jogo,const std::vector<int>& tipos,int cursor) {
+Rectangle quadroGolpe(int s) { return {LX,374.0f+s*90,LW,80}; }
+Rectangle botaoDestino(int s) { return {LX+200+s*65,735,58,28}; }
+const Rectangle BOTAO_ESQUECER={LX,769,LW,29};
+const Rectangle BOTAO_LARGAR={RX+RW-185,754,165,27};
+const Rectangle SIM={560,465,145,42}, NAO={735,465,145,42};
+void botaoAcao(Rectangle r,const std::string& nome,bool ativo=true,bool perigo=false) {
+    DrawRectangleRounded(r,0.18f,8,ativo?(perigo?Color{101,46,52,255}:Color{45,65,91,255}):Color{25,34,50,255});
+    DrawRectangleRoundedLinesEx(r,0.18f,8,1.2f,ativo?(perigo?PERIGO:OURO):Color{55,66,82,255});
+    textoCentro(nome,r.x+r.width/2,r.y+(r.height-16)/2,15,ativo?TEXTO:APAGADO);
+}
+void desenhar(const Jogo& jogo,const std::vector<int>& tipos,int cursor,int slot,const EscolhaMochila& confirmar) {
     const Jogador& j=jogo.jogador;
     DrawRectangle(0,0,Ui::LARGURA,Ui::ALTURA,{0,0,0,177});
     painel(PAINEL,{26,35,56,255},OURO);
@@ -3561,7 +3571,14 @@ void desenhar(const Jogo& jogo,const std::vector<int>& tipos,int cursor) {
     cartaoDoEquipamento({LX,152,LW,86},"arma",j.arma);
     cartaoDoEquipamento({LX,248,LW,86},"escudo",j.escudo);
     texto("GOLPES  "+std::to_string(j.numGolpes)+"/"+std::to_string(MAX_GOLPES),LX,354,14,APAGADO);
-    for(int s=0;s<MAX_GOLPES;s++) cartaoDoGolpe({LX,374.0f+s*90,LW,80},j,s);
+    for(int s=0;s<MAX_GOLPES;s++) {
+        Rectangle r=quadroGolpe(s);
+        cartaoDoGolpe(r,j,s);
+        if(s==slot && s<j.numGolpes) DrawRectangleRoundedLinesEx(r,0.18f,8,3,OURO);
+    }
+    texto(slot>=0?"Mover para:":"Clique em um golpe",LX,740,15,slot>=0?OURO:APAGADO);
+    for(int s=0;s<MAX_GOLPES;s++) botaoAcao(botaoDestino(s),std::to_string(s+1),slot>=0 && s<j.numGolpes && s!=slot);
+    botaoAcao(BOTAO_ESQUECER,"Esquecer golpe (X)",slot>=0,true);
 
     // ---- Itens ----
     texto("ITENS",RX,132,14,APAGADO);
@@ -3573,7 +3590,7 @@ void desenhar(const Jogo& jogo,const std::vector<int>& tipos,int cursor) {
     for(int i=0;i<(int)tipos.size();i++) {
         int t=tipos[i];
         Rectangle r=quadro(i);
-        bool marcado=i==cursor;
+        bool marcado=i==cursor && slot<0;
         DrawRectangleRounded(r,0.18f,8,marcado?Color{38,52,82,255}:Color{20,29,48,255});
         DrawRectangleRoundedLinesEx(r,0.18f,8,marcado?2.4f:1.0f,marcado?OURO:Color{50,64,90,255});
         desenharSprite(*ARTE_DOS_ITENS[t],r.x+r.width/2-24,r.y+12,3.0f);
@@ -3597,42 +3614,88 @@ void desenhar(const Jogo& jogo,const std::vector<int>& tipos,int cursor) {
         size_t corte=desc.find("  |  ");
         textoQuebrado(desc.substr(0,corte),d.x+20,d.y+50,17,d.width-40,24,TEXTO);
         if(corte!=std::string::npos) textoQueCabe(desc.substr(corte+5),d.x+20,d.y+102,16,d.width-40,CIANO);
+        botaoAcao(BOTAO_LARGAR,t==I_CHAVE?"Chave protegida":"Largar 1 (X)",slot<0 && t!=I_CHAVE,true);
         const char* v=verbo(t);
         if(v) {
             std::string acao=std::string("Enter: ")+v;
             texto(acao,d.x+d.width-20-larguraDoTexto(acao,16),d.y+18,16,{120,230,140,255});
         }
     }
-    textoCentro("Setas: escolher    Enter ou clique duplo: usar    Esc ou I: voltar",
+    textoCentro("Setas: itens   Enter: usar   Clique no golpe + 1-4: trocar   X: largar/esquecer   Esc ou I: voltar",
                 PAINEL.x+PAINEL.width/2,PAINEL.y+PAINEL.height-40,16,{120,135,160,255});
+    if(confirmar.tipo!=EscolhaMochila::FECHAR) {
+        DrawRectangle(0,0,Ui::LARGURA,Ui::ALTURA,{0,0,0,170});
+        painel({430,315,580,220},{26,35,56,255},OURO);
+        bool item=confirmar.tipo==EscolhaMochila::LARGAR;
+        std::string nome=item?TIPOS_DE_ITEM[confirmar.a].nome:GOLPES[confirmar.esperado].nome;
+        textoCentro(item?"LARGAR ITEM NO CHÃO?":"ESQUECER ESTE GOLPE?",720,335,23,OURO);
+        textoCentro(nome,720,380,24,TEXTO);
+        textoCentro(item?"Qualquer herói poderá recolher.":"Você terá de aprender o golpe novamente.",720,421,16,APAGADO);
+        botaoAcao(SIM,"Confirmar",true,true); botaoAcao(NAO,"Cancelar");
+    }
 }
 }
 
-int escolherNaMochila(const Jogo& jogo, const std::vector<int>& tipos, int& cursor) {
+EscolhaMochila escolherNaMochila(const Jogo& jogo, const std::vector<int>&, int& cursor) {
     telaPorCima=true;
     tocarSom(SOM_MENU);
-    int total=(int)tipos.size();
-    if(cursor>=total) cursor=std::max(0,total-1);
+    int slot=-1, golpeMarcado=-1;
+    EscolhaMochila escolha, confirmar;
     auto clicou=[](Rectangle r){ return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouseVirtual(),r); };
-    int escolha=-1;
     while(!WindowShouldClose()) {
-        Ui::iniciarQuadro(); mapa(jogo); Mochila::desenhar(jogo,tipos,cursor); Ui::terminarQuadro();
+        if(jogo.morto || jogo.venceu || (Multi::ligado() && Multi::caido(Multi::local()))) break;
+        if(RedeMulti::convidado() && RedeMulti::situacao()<0) break;
+        // A foto da rede pode mudar a mochila durante o menu. Releia a cada quadro.
+        std::vector<int> tipos;
+        for(int i=0;i<NUM_TIPOS_DE_ITEM;i++) if(jogo.jogador.mochila[i]>0) tipos.push_back(i);
+        int total=(int)tipos.size();
+        cursor=std::clamp(cursor,0,std::max(0,total-1));
+        if(slot>=jogo.jogador.numGolpes || (slot>=0 && jogo.jogador.golpes[slot]!=golpeMarcado)) { slot=-1; golpeMarcado=-1; }
+        int numGolpes=jogo.jogador.numGolpes;
+        int golpes[MAX_GOLPES];
+        for(int i=0;i<MAX_GOLPES;i++) golpes[i]=jogo.jogador.golpes[i];
+        Ui::iniciarQuadro(); mapa(jogo); Mochila::desenhar(jogo,tipos,cursor,slot,confirmar); Ui::terminarQuadro();
         while(GetCharPressed()!=0) {}
-        int antes=cursor;
-        if(IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_I) || IsKeyPressed(KEY_BACKSPACE)) break;
+        bool enter=IsKeyPressed(KEY_ENTER)||IsKeyPressed(KEY_KP_ENTER);
+        bool esc=IsKeyPressed(KEY_ESCAPE)||IsKeyPressed(KEY_I)||IsKeyPressed(KEY_BACKSPACE);
+        if(confirmar.tipo!=EscolhaMochila::FECHAR) {
+            if(esc || IsKeyPressed(KEY_N) || clicou(Mochila::NAO)) { confirmar={}; continue; }
+            if(enter || IsKeyPressed(KEY_S) || clicou(Mochila::SIM)) { escolha=confirmar; break; }
+            continue;
+        }
+        if(esc) break;
+        bool marcouGolpe=false;
+        for(int i=0;i<numGolpes;i++) if(clicou(Mochila::quadroGolpe(i))) {
+            slot=i; golpeMarcado=golpes[i]; marcouGolpe=true; tocarSom(SOM_MENU); break;
+        }
+        if(marcouGolpe) continue;
+        if(slot>=0) {
+            if(IsKeyPressed(KEY_X)||IsKeyPressed(KEY_DELETE)||clicou(Mochila::BOTAO_ESQUECER)) {
+                confirmar={EscolhaMochila::ESQUECER,slot,-1,golpeMarcado}; continue;
+            }
+            for(int s=0;s<numGolpes;s++) if(s!=slot && (IsKeyPressed(KEY_ONE+s)||clicou(Mochila::botaoDestino(s)))) {
+                escolha={EscolhaMochila::TROCAR,slot,s,golpeMarcado}; break;
+            }
+            if(escolha.tipo!=EscolhaMochila::FECHAR) break;
+        }
         if(total>0) {
-            int C=Mochila::COLUNAS;
-            if(IsKeyPressed(KEY_RIGHT)||IsKeyPressedRepeat(KEY_RIGHT)||IsKeyPressed(KEY_D)) cursor=std::min(total-1,cursor+1);
-            if(IsKeyPressed(KEY_LEFT)||IsKeyPressedRepeat(KEY_LEFT)||IsKeyPressed(KEY_A)) cursor=std::max(0,cursor-1);
-            if(IsKeyPressed(KEY_DOWN)||IsKeyPressedRepeat(KEY_DOWN)||IsKeyPressed(KEY_S)) cursor=std::min(total-1,cursor+C);
-            if(IsKeyPressed(KEY_UP)||IsKeyPressedRepeat(KEY_UP)||IsKeyPressed(KEY_W)) cursor=std::max(0,cursor-C);
-            bool usar=IsKeyPressed(KEY_ENTER)||IsKeyPressed(KEY_KP_ENTER)||IsKeyPressed(KEY_SPACE);
-            for(int i=0;i<total;i++) if(clicou(Mochila::quadro(i))) { if(i==cursor) usar=true; cursor=i; }
+            int antes=cursor, C=Mochila::COLUNAS;
+            if(IsKeyPressed(KEY_RIGHT)||IsKeyPressedRepeat(KEY_RIGHT)||IsKeyPressed(KEY_D)) { cursor=std::min(total-1,cursor+1); slot=-1; }
+            if(IsKeyPressed(KEY_LEFT)||IsKeyPressedRepeat(KEY_LEFT)||IsKeyPressed(KEY_A)) { cursor=std::max(0,cursor-1); slot=-1; }
+            if(IsKeyPressed(KEY_DOWN)||IsKeyPressedRepeat(KEY_DOWN)||IsKeyPressed(KEY_S)) { cursor=std::min(total-1,cursor+C); slot=-1; }
+            if(IsKeyPressed(KEY_UP)||IsKeyPressedRepeat(KEY_UP)||IsKeyPressed(KEY_W)) { cursor=std::max(0,cursor-C); slot=-1; }
+            bool usar=enter||IsKeyPressed(KEY_SPACE);
+            for(int i=0;i<total;i++) if(clicou(Mochila::quadro(i))) { usar=slot<0 && i==cursor; cursor=i; slot=-1; }
             if(cursor!=antes) tocarSom(SOM_MENU);
-            if(usar && Mochila::verbo(tipos[cursor])) { escolha=cursor; break; }
+            if(slot<0) {
+                int t=tipos[cursor];
+                if(t!=I_CHAVE && (IsKeyPressed(KEY_X)||IsKeyPressed(KEY_DELETE)||clicou(Mochila::BOTAO_LARGAR))) {
+                    confirmar={EscolhaMochila::LARGAR,t}; continue;
+                }
+                if(usar && Mochila::verbo(t)) { escolha={EscolhaMochila::USAR,t}; break; }
+            }
         }
     }
-    Ui::iniciarQuadro(); mapa(jogo); Mochila::desenhar(jogo,tipos,cursor); Ui::terminarQuadro();
     while(GetCharPressed()!=0) {}
     tocarSom(SOM_MENU);
     telaPorCima=false;
@@ -3659,9 +3722,12 @@ void desenhar(const Jogo& jogo,int golpeNovo,int cursor,bool doNivel) {
     DrawRectangleRoundedLinesEx(c,0.08f,8,1.5f,multiplicar(corDoElemento(GOLPES[golpeNovo].elemento),0.8f));
     texto("NOVO GOLPE",c.x+22,c.y+14,13,CIANO);
     detalhesDoGolpe(jogo,golpeNovo,c.x+22,c.y+38,false);
-    texto("Você já sabe 4 golpes. Qual vai esquecer?",x,PAINEL.y+298,21,TEXTO);
-    for(int i=0;i<=j.numGolpes;i++) {
-        if(i<j.numGolpes) linhaDoGolpe(j.golpes[i],linha(i),cursor==i,-1,cursor);
+    bool livre=j.numGolpes<MAX_GOLPES;
+    texto(livre?"Há espaço livre para aprender este golpe.":"Você já sabe 4 golpes. Qual vai esquecer?",x,PAINEL.y+298,21,TEXTO);
+    int total=livre?2:j.numGolpes+1;
+    for(int i=0;i<total;i++) {
+        if(livre && i==0) faixaBotao("Aprender no espaço livre",linha(i),cursor==i,-1,cursor,19);
+        else if(!livre && i<j.numGolpes) linhaDoGolpe(j.golpes[i],linha(i),cursor==i,-1,cursor);
         else faixaBotao(doNivel?"Não aprender":"Não aprender (guardar o pergaminho)",linha(i),cursor==i,-1,cursor,19);
     }
     texto("Setas e Enter: escolher   |   Esc: não aprender",x,PAINEL.y+PAINEL.height-44,17,CIANO);
@@ -3671,7 +3737,8 @@ int escolherGolpeParaEsquecer(const Jogo& jogo,int golpeNovo,bool doNivel) {
     telaPorCima=true;
     tocarSom(SOM_MENU);
     const Jogador& j=jogo.jogador;
-    int total=j.numGolpes+1, cursor=0, escolha=-1;
+    bool livre=j.numGolpes<MAX_GOLPES;
+    int total=livre?2:j.numGolpes+1, cursor=0, escolha=-1;
     auto clicou=[](Rectangle r){ return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouseVirtual(),r); };
     while(!WindowShouldClose()) {
         Ui::iniciarQuadro(); mapa(jogo); Esquecer::desenhar(jogo,golpeNovo,cursor,doNivel); Ui::terminarQuadro();
@@ -3688,7 +3755,7 @@ int escolherGolpeParaEsquecer(const Jogo& jogo,int golpeNovo,bool doNivel) {
     while(GetCharPressed()!=0) {}
     tocarSom(SOM_MENU);
     telaPorCima=false;
-    return (escolha>=0 && escolha<j.numGolpes) ? escolha : -1;
+    return livre ? (escolha==0 ? j.numGolpes : -1) : ((escolha>=0 && escolha<j.numGolpes) ? escolha : -1);
 }
 
 // ---------------------------------------------------------------------------

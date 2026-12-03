@@ -590,6 +590,7 @@ int comerciantePerto(const Jogo& jogo, int npc) {
 }  // namespace
 
 void aplicarAcao(Jogo& jogo, int k, const Acao& a) {
+    if (k < 0 || k >= Multi::MAX_JOGADORES || (Multi::ligado() && !Multi::ocupado(k))) return;
     Multi::Como como(jogo, k);
     Jogador& j = jogo.jogador;
     bool dePe = !Multi::caido(k) && j.vida > 0 && !jogo.morto && !jogo.venceu;
@@ -612,6 +613,15 @@ void aplicarAcao(Jogo& jogo, int k, const Acao& a) {
                 jogo.descansando = false;
                 if (usarItem(jogo, a.a)) jogo.esperaDoJogadorMs = 2 * intervaloDoJogador(j);
             }
+            break;
+        case A_LARGAR_ITEM:
+            if (dePe) largarItemDaMochila(jogo, a.a);
+            break;
+        case A_TROCAR_GOLPES:
+            if (dePe) trocarGolpesDaMochila(jogo, a.a, a.b, a.c);
+            break;
+        case A_ESQUECER_GOLPE:
+            if (dePe) esquecerGolpeDaMochila(jogo, a.a, a.c);
             break;
         case A_PONTO:
             gastarPontoDeAtributo(jogo, a.a);

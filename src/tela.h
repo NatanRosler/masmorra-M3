@@ -54,10 +54,13 @@ void cenaDoChefe(const Jogo& jogo, int chefe, const std::vector<std::string>& fa
 // o atributo marcado entre uma chamada e outra.
 int escolherNaFicha(const Jogo& jogo, int& cursor);
 
-// v1.25: a mochila (tecla i). "tipos" são os itens que o jogador tem; devolve
-// a posição do escolhido em "tipos" (para usar/equipar) ou -1 para fechar.
+// Mochila (I): devolve a ação escolhida e o tipo de item ou posição do golpe.
 // Mostra também o equipamento e os golpes (e abre mesmo com a mochila vazia).
-int escolherNaMochila(const Jogo& jogo, const std::vector<int>& tipos, int& cursor);
+struct EscolhaMochila {
+    enum Tipo { FECHAR, USAR, LARGAR, TROCAR, ESQUECER } tipo = FECHAR;
+    int a = -1, b = -1, esperado = -1;
+};
+EscolhaMochila escolherNaMochila(const Jogo& jogo, const std::vector<int>& tipos, int& cursor);
 bool mochilaMostraEquipamento();
 
 // v1.27: o pergaminho com 4 golpes já sabidos: qual esquecer para aprender

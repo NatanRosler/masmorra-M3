@@ -6,6 +6,14 @@ os mini-chefes e o chefe final, o combate de ação, a mochila, a ficha, os
 golpes, as conquistas e o save. O cooperativo antigo (v1.28 a v1.35, com
 regras e tela próprias) foi retirado.
 
+## Mochila: largar itens e reorganizar golpes (protocolo 137)
+
+- Abra a mochila com **I**. Selecione um item e clique em **Largar 1 (X)** ou pressione X/Delete; confirme. Uma unidade cai numa casa de chão acessível ao lado do herói e pode ser recolhida por qualquer participante. Se não houver vaga no chão, o item continua na mochila. A chave do andar é protegida.
+- Clique no cartão de um golpe e no número de destino (ou pressione 1 a 4). Os dois golpes trocam de lugar, incluindo suas recargas. Somente posições ocupadas podem ser trocadas.
+- Clique em um golpe e em **Esquecer golpe (X)**, depois confirme. Os seguintes são deslocados e a última posição fica livre. É necessário manter pelo menos um golpe que cause dano. Golpes esquecidos não viram itens.
+- As ações fecham a mochila; abra I novamente para continuar. Arma/escudo equipados não são descartados diretamente (apenas itens na mochila).
+- As ações funcionam no solo e nos quatro participantes. O anfitrião valida a ação no herói que a solicitou; o mapa e o inventário são sincronizados. Todos devem compilar a mesma atualização: protocolo de rede 137, incompatível com o anterior.
+
 ## Como jogar
 
 1. Todos precisam da **mesma versão** do jogo (a sala recusa versões diferentes).
@@ -73,6 +81,18 @@ Para que ninguém fique esperando o outro, quase nada pausa:
 | `Esc` | Menu (o jogo continua): **FECHAR A SALA** (quem criou) ou **SAIR DA SALA** |
 
 Os outros controles são os do solo (veja o README).
+
+**Correção de atalhos (v1.36):** Q (poção), I (mochila), C (ficha), G
+(golpes novos), E, J, M, F, Z, O, Espaço e 1–4 usam as teclas físicas,
+sem depender de letras maiúsculas/minúsculas ou das teclas de movimento.
+O mesmo código atende o host e todos os convidados; a criação de nomes
+continua usando entrada de texto. Q só consome poção se houver uma e for
+possível usá-la. Esc abre o menu. Recompile em todos os computadores.
+
+Testes sem janela: `tests/controles_mapa_test.cpp` (mapeamento de atalhos)
+e `tests/rede_controles_test.cpp` (host e três convidados TCP locais,
+poção, item, atributo, golpe, rolamento, furtividade e descanso).
+
 
 ## Salvar e voltar
 

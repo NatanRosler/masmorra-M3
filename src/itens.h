@@ -147,6 +147,10 @@ void revelarOAndar(Jogo& jogo);
 
 // Usa um item da mochila (beber, equipar, ler...). Devolve true se usou.
 bool usarItem(Jogo& jogo, int tipo);
+// Ações da mochila: valem somente para o herói ativo.
+bool largarItemDaMochila(Jogo& jogo, int tipo);
+bool trocarGolpesDaMochila(Jogo& jogo, int de, int para, int esperado);
+bool esquecerGolpeDaMochila(Jogo& jogo, int slot, int esperado);
 // v1.36 (multiplayer): a escolha da tecla G para um golpe novo que estava
 // esperando ("lugar" = o golpe esquecido; -1 = não aprende).
 void resolverGolpeNovo(Jogo& jogo, int golpe, int lugar);

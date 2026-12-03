@@ -121,8 +121,16 @@ void mochilaDoMultiplayer(Jogo& jogo) {
     std::vector<int> tipos;
     for (int i = 0; i < NUM_TIPOS_DE_ITEM; i++) if (j.mochila[i] > 0) tipos.push_back(i);
     static int cursor = 0;
-    int escolha = escolherNaMochila(jogo, tipos, cursor);
-    if (escolha >= 0 && escolha < (int)tipos.size()) RedeMulti::acao(jogo, {RedeMulti::A_USAR_ITEM, tipos[escolha], 0, 0});
+    RedeMulti::estadoLocal({});
+    const auto escolha = escolherNaMochila(jogo, tipos, cursor);
+    switch (escolha.tipo) {
+        case EscolhaMochila::USAR: RedeMulti::acao(jogo, {RedeMulti::A_USAR_ITEM, escolha.a}); break;
+        case EscolhaMochila::LARGAR: RedeMulti::acao(jogo, {RedeMulti::A_LARGAR_ITEM, escolha.a}); break;
+        case EscolhaMochila::TROCAR: RedeMulti::acao(jogo, {RedeMulti::A_TROCAR_GOLPES, escolha.a, escolha.b, escolha.esperado}); break;
+        case EscolhaMochila::ESQUECER: RedeMulti::acao(jogo, {RedeMulti::A_ESQUECER_GOLPE, escolha.a, 0, escolha.esperado}); break;
+        default: return;
+    }
+    esperarFoto();
 }
 void fichaDoMultiplayer(Jogo& jogo) {
     int cursor = 0;
@@ -203,7 +211,7 @@ bool jogarPartida(Jogo& jogo) {
 
         // Se uma tecla abrir uma tela modal, não repetir o comando anterior.
         if (convidado) RedeMulti::estadoLocal({});
-        int tecla = lerTeclaComEspera(0);
+        int tecla = lerComandoDoMapa();
         long long agora = relogioMs();
         int ms = (int)std::clamp(agora-ultimoInstante,0LL,250LL);
         if (rede) {
@@ -219,6 +227,14 @@ bool jogarPartida(Jogo& jogo) {
             if (acao == 1) jogo.rodando = false;
             if (acao == 2) { jogo.rodando = false; sair = true; }
             ultimoInstante = relogioMs(); // pausa nao gasta tempo no mapa
+            continue;
+        }
+        // O clique usado na mochila não deve virar um ataque ao fechar a tela.
+        if (tecla == 'i' || tecla == 'I') {
+            cliqueNoMapa = false;
+            if (rede) mochilaDoMultiplayer(jogo);
+            else { processarTecla(jogo, tecla); caminhada.sincronizar(jogo); }
+            ultimoInstante = relogioMs();
             continue;
         }
         if (tecla == 'o' || tecla == 'O') {
@@ -244,6 +260,7 @@ bool jogarPartida(Jogo& jogo) {
                     Vector2 m = mouseNoMapa();
                     float vx = m.x - Combate::estado().heroi.x, vy = m.y - Combate::estado().heroi.y, d = std::hypot(vx, vy);
                     if (d > 0.01f) RedeMulti::acao(jogo, {RedeMulti::A_ROLAR, (int)(vx / d * 1000), (int)(vy / d * 1000), 0});
+                    else RedeMulti::acao(jogo, {RedeMulti::A_ROLAR, 0, 0, 0});
                 } else {
                     RedeMulti::acao(jogo, {RedeMulti::A_ROLAR, rx * 1000, ry * 1000, 0});
                 }
@@ -251,7 +268,7 @@ bool jogarPartida(Jogo& jogo) {
                 Combate::rolar(jogo, (float)rx, (float)ry);
             }
             tecla = TECLA_NENHUMA;
-        } else if (tecla == 'q') {
+        } else if (tecla == 'q' || tecla == 'Q') {
             if (rede) RedeMulti::acao(jogo, {RedeMulti::A_POCAO, 0, 0, 0});
             else Combate::beberPocao(jogo);
             tecla = TECLA_NENHUMA;
@@ -267,9 +284,8 @@ bool jogarPartida(Jogo& jogo) {
         // os golpes novos, a tecla E de aceitar o altar ou o gongo).
         if (rede) {
             if (!IsKeyDown(KEY_E)) eSegurado = false;
-            if (tecla == 'i') { mochilaDoMultiplayer(jogo); tecla = TECLA_NENHUMA; }
-            else if (tecla == 'c' || tecla == 'C') { fichaDoMultiplayer(jogo); tecla = TECLA_NENHUMA; }
-            else if (tecla == 'g' || tecla == 'G') { golpesNovosDoMultiplayer(jogo); tecla = TECLA_NENHUMA; }
+            if (tecla == 'c' || tecla == 'C') { cliqueNoMapa = false; fichaDoMultiplayer(jogo); tecla = TECLA_NENHUMA; }
+            else if (tecla == 'g' || tecla == 'G') { cliqueNoMapa = false; golpesNovosDoMultiplayer(jogo); tecla = TECLA_NENHUMA; }
             else if (tecla == 'e' || tecla == 'E') {
                 // O E segurado (levantar um colega, aceitar o altar) se repete
                 // sozinho: até soltar, ele não abre o bestiário.
@@ -282,11 +298,10 @@ bool jogarPartida(Jogo& jogo) {
                 RedeMulti::acao(jogo, {RedeMulti::A_TECLA, tecla, 0, 0});
                 tecla = TECLA_NENHUMA;
             }
-            else if (tecla == 'Q') tecla = TECLA_NENHUMA;   // sair: pelo Esc
         }
         Vector2 alvo = mouseNoMapa();
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cliqueNoMapa = !mouseSobreUmBotao() && !IsKeyDown(KEY_TAB);
-        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) cliqueNoMapa = false;
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) || !IsWindowFocused()) cliqueNoMapa = false;
         bool atirar = cliqueNoMapa && IsWindowFocused();   // segurar repete
 
         int dx=0,dy=0;
