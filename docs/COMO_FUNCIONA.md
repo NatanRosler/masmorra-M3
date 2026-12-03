@@ -1561,3 +1561,31 @@ precisão e crítico, Agilidade = esquiva e velocidade).
 
 Testes: `tests/combate_test.cpp`.
 
+## Chefes na luta de ação (v1.34)
+
+Na v1.33 os chefes lutavam como monstros fortes e o mini-chefe nem saía do
+lugar (regra da batalha por turnos, em que a luta começava ao entrar na
+sala). Agora:
+
+- **Na sala**: entrando, o portão fecha (`jogo.portaoFechado` agora também
+  bloqueia o herói em `moverJogador`) e o chefe e os ajudantes perseguem o
+  herói sem sair da sala (`moverNaSala` / `lutarNaSala` em `monstros.cpp`).
+  O nível do chefe acompanha o seu (`ajustarNivelDoChefe`), como antes.
+- **A vida do chefe** aparece numa barra grande no alto da tela, com a marca
+  da metade (onde começa a fase 2).
+- **Fase 2 de cada um** (`conferirChefes` em `combate.cpp`), com uma fala num
+  balão e a tela tremendo:
+  - Senhor das Profundezas: com metade da vida fica FURIOSO (bate mais forte
+    e não dorme nem congela);
+  - Rei Goblin: com metade da vida apita e chega mais um guarda;
+  - Golem de Magma: com metade da vida a casca se parte: vira Fogo, usa os
+    golpes de magma, bate mais forte e a defesa cai;
+  - Rainha Aranha: a cada 8 s desce um filhote (até 3) e a cada 5 s ela tece
+    teias perto do herói;
+  - Necromante: o esqueleto dele que cai levanta de novo 4 s depois (até 3
+    vezes), enquanto ele estiver de pé.
+- O ambiente volta a fortalecer os monstros do elemento do lugar (Água na
+  caverna, Trevas na cripta, Fogo no vulcão: +20% no ataque), como nos turnos.
+
+Testes: os casos 15 a 17 de `tests/combate_test.cpp`.
+

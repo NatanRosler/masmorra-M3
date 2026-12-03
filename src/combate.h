@@ -80,6 +80,10 @@ struct MonstroEmCombate {
     float ax = 0, ay = 0, adx = 1, ady = 0, alvoX = 0, alvoY = 0;
     EfeitoDeStatus efeito;
     float levouDano = 0;              // pisca branco quando apanha
+    // Chefes (a "fase 2" de cada um, com metade da vida):
+    bool furioso = false;             // o chefe final: bate mais forte e não dorme nem congela;
+                                      // o Rei Goblin já chamou o reforço
+    bool cascaQuebrada = false;       // o Golem de Magma: virou Fogo (golpes de magma, defesa menor)
 };
 
 // Um golpe que voa.
@@ -91,7 +95,10 @@ struct Projetil {
 
 // O que aconteceu (para a tela desenhar): "id" só cresce.
 enum TipoEvento { EV_NADA, EV_GOLPE, EV_DANO, EV_ERROU, EV_CURA, EV_ROLOU, EV_NIVEL, EV_STATUS,
-                  EV_BLOQUEIO, EV_FUMACA, EV_SURPRESA, EV_XP };
+                  EV_BLOQUEIO, EV_FUMACA, EV_SURPRESA, EV_XP,
+                  EV_FALA,       // v1.33 (chefes): um balão com a fala do monstro "quem"
+                  EV_FURIA,      // o chefe ficou furioso / a casca do Golem quebrou (a tela treme)
+                  EV_CHEGADA };  // um monstro chegou na luta (reforço, filhote, esqueleto que levantou)
 struct Evento {
     int id = 0, tipo = EV_NADA, golpe = 0;
     int quem = -1;                    // quem age: -1 herói, i = monstro i
@@ -99,6 +106,7 @@ struct Evento {
     float x = 0, y = 0, dx = 1, dy = 0, tx = 0, ty = 0;   // onde, direção, alvo
     int valor = 0, efic = 2;          // dano, cura, nível ou status; eficácia
     bool critico = false;
+    const char* fala = nullptr;       // EV_FALA: o texto (sempre um texto fixo do programa)
 };
 
 struct Estado {
@@ -111,6 +119,12 @@ struct Estado {
     float fumaca = 0;                 // Bomba de Fumaça: os monstros te perdem
     int musica = 0;                   // 0 masmorra, 1 batalha, 2 mini-chefe, 3 chefe
     float calmaria = 0;               // segundos sem ninguém caçando (volta a música)
+    // Chefes: reforços chamados (Rei Goblin, Rainha Aranha), os esqueletos
+    // que o Necromante levantou e os relógios da Rainha (filhotes e teias).
+    int reforcos = 0, esqueletosLevantados = 0;
+    float relogioDoNinho = 0, relogioDaTeia = 0;
+    struct Levantar { int monstro = -1; float tempo = 0; };
+    Levantar levantar[6];
 };
 
 // O estado do combate da partida (um só: o solo tem um herói).
@@ -172,6 +186,8 @@ void ganharExperiencia(Jogo& jogo, int pontos, int moedas);
 
 // Para a tela.
 const char* nomeDoStatus(int status);
+// O elemento do monstro agora (o Golem sem a casca é de Fogo).
+int elementoDoMonstro(const Jogo& jogo, int i);
 bool golpePronto(const Jogo& jogo, int slot);
 
 }  // namespace Combate

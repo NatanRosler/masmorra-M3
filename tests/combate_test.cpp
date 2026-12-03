@@ -7,6 +7,8 @@
 #include "monstros.h"
 #include "itens.h"
 #include "terminal.h"
+#include "sala_do_chefe.h"
+#include "mapa.h"
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -220,6 +222,115 @@ int main() {
         Combate::Mira escudo = Combate::mirarGolpe(jogo, G_ESCUDO, 30, 10);
         assert(escudo.emSi && escudo.tx == 20);
     }
+    // ---- Chefes (v1.34) ------------------------------------------------------------
+    // 15. Andar 3: entrar na sala do Rei Goblin fecha o portão, o grupo caça e o Rei
+    //     anda atrás do herói (sem sair da sala); com metade da vida, chama um guarda.
+    {
+        iniciarJogo(jogo, 4242);
+        jogo.modoAutomatico = true;
+        voltarAoComecoDoAndar(jogo, 3);
+        Andar& a = andarAtual(jogo);
+        int rei = chefeDaSala(a);
+        assert(a.salaDoChefe.existe && rei >= 0);
+        // o herói entra na sala, longe do Rei
+        int hx = -1, hy = -1, melhor = -1;
+        for (int y = 0; y < MAPA_ALTURA; y++)
+            for (int x = 0; x < MAPA_LARGURA; x++) {
+                if (!dentroDaSalaDoChefe(a, x, y) || a.mapa.celulas[y][x] != CHAO || monstroEm(a, x, y) >= 0) continue;
+                int d = std::abs(x - a.monstros[rei].x) + std::abs(y - a.monstros[rei].y);
+                if (d > melhor) { melhor = d; hx = x; hy = y; }
+            }
+        assert(hx >= 0);
+        jogo.jogador.x = hx;
+        jogo.jogador.y = hy;
+        jogo.jogador.vida = jogo.jogador.vidaMaxima = 100000;   // só olhando o Rei
+        atualizarVisao(jogo);
+        Combate::reiniciar(jogo);
+        jogo.esperaDoJogadorMs = 0;
+        processarTecla(jogo, 'z');   // qualquer tecla: confere a sala do chefe
+        avancarTempo(jogo, 16);
+        assert(jogo.portaoFechado);
+        assert(a.monstros[rei].estado == CACANDO);
+        int antes = std::abs(a.monstros[rei].x - hx) + std::abs(a.monstros[rei].y - hy);
+        for (int k = 0; k < 300; k++) { avancarTempo(jogo, 16); jogo.jogador.vida = jogo.jogador.vidaMaxima; }
+        int depois = std::abs(a.monstros[rei].x - hx) + std::abs(a.monstros[rei].y - hy);
+        assert(depois < antes);                                       // ele veio atrás
+        for (int i = 0; i < a.numMonstros; i++)
+            if (a.monstros[i].vivo && (a.monstros[i].guarda || i == rei)) assert(dentroDaSalaDoChefe(a, a.monstros[i].x, a.monstros[i].y));
+        // o portão não deixa o herói sair
+        int vivosAntes = 0;
+        for (int i = 0; i < a.numMonstros; i++) vivosAntes += a.monstros[i].vivo;
+        a.monstros[rei].vida = vidaMaximaDoMonstro(a.monstros[rei]) / 2;
+        avancarTempo(jogo, 16);
+        int vivosDepois = 0;
+        for (int i = 0; i < a.numMonstros; i++) vivosDepois += a.monstros[i].vivo;
+        assert(vivosDepois == vivosAntes + 1);                        // chegou o guarda
+        assert(Combate::estado().monstros[rei].furioso);
+    }
+    // 16. O chefe final com metade da vida fica furioso (não dorme mais); o Golem
+    //     perde a casca e vira Fogo.
+    salaVazia();
+    {
+        Andar& a = andarAtual(jogo);
+        int i = criarMonstroExtra(a, tipoDoChefe(), 22, 10, 30, TREVAS);
+        a.numMonstros = std::max(a.numMonstros, i + 1);
+        a.monstros[i].estado = CACANDO;
+        a.monstros[i].vida = vidaMaximaDoMonstro(a.monstros[i]) / 2 - 1;
+        Combate::estado().monstros[i] = Combate::MonstroEmCombate();
+        passar(0.05f);
+        assert(Combate::estado().monstros[i].furioso);
+        jogo.jogador.mochila[I_ETER] = 0;
+        Combate::EfeitoDeStatus& e = Combate::estado().monstros[i].efeito;
+        e.status = SEM_STATUS;
+        // um Pó do Sono nele não pega
+        Combate::estado().heroi.selecionado = 0;
+        jogo.jogador.golpes[0] = G_PO_DO_SONO;
+        jogo.jogador.precisaoExtra = 200;
+        Combate::estado().heroi.recarga[0] = 0;
+        Combate::estado().heroi.entreGolpes = 0;
+        Combate::usarGolpe(jogo, 22, 10);
+        assert(e.status != ADORMECIDO);
+    }
+    salaVazia();
+    {
+        Andar& a = andarAtual(jogo);
+        int golem = -1;
+        for (int t = 0; t < NUM_TIPOS_DE_MONSTRO; t++) if (salaDoMiniChefe(t) == FORJA_DO_GOLEM) golem = t;
+        int i = criarMonstroExtra(a, golem, 22, 10, 30, PEDRA);
+        a.numMonstros = std::max(a.numMonstros, i + 1);
+        a.monstros[i].estado = CACANDO;
+        a.monstros[i].elemento = PEDRA;
+        Combate::estado().monstros[i] = Combate::MonstroEmCombate();
+        assert(Combate::elementoDoMonstro(jogo, i) == PEDRA);
+        a.monstros[i].vida = vidaMaximaDoMonstro(a.monstros[i]) / 2 - 1;
+        passar(0.05f);
+        assert(Combate::estado().monstros[i].cascaQuebrada);
+        assert(Combate::elementoDoMonstro(jogo, i) == FOGO);
+    }
+    // 17. Andar 9: o esqueleto do Necromante que cai levanta de novo uns segundos depois.
+    {
+        iniciarJogo(jogo, 4242);
+        jogo.modoAutomatico = true;
+        voltarAoComecoDoAndar(jogo, 9);
+        Andar& a = andarAtual(jogo);
+        int necro = chefeDaSala(a), osso = -1;
+        assert(a.salaDoChefe.tipo == ALTAR_DO_NECROMANTE && necro >= 0);
+        for (int i = 0; i < a.numMonstros; i++) if (a.monstros[i].vivo && a.monstros[i].guarda) osso = i;
+        assert(osso >= 0);
+        jogo.jogador.vida = jogo.jogador.vidaMaxima = 100000;
+        Combate::reiniciar(jogo);
+        for (int i = 0; i < a.numMonstros; i++) if (a.monstros[i].guarda || i == necro) a.monstros[i].estado = CACANDO;
+        a.monstros[osso].vida = 1;
+        Combate::EfeitoDeStatus& e = Combate::estado().monstros[osso].efeito;
+        e.status = QUEIMADO;   // o fogo derruba de vez (sem se montar sozinho)
+        e.tempo = 4;
+        passar(1.1f);
+        assert(!a.monstros[osso].vivo);
+        passar(4.5f);
+        assert(a.monstros[osso].vivo);
+        assert(Combate::estado().esqueletosLevantados == 1);
+    }
+    std::cout << "OK (v1.34, chefes): o Rei anda na sala e chama guarda, portão fechado, fúria do chefe, casca do Golem, esqueletos do Necromante\n";
     std::cout << "OK (v1.33): combate de ação no solo (golpes, recarga, surpresa, monstros, esquiva, "
                  "status, fumaça, itens, desmaio, rolamento, bloqueio, nível, mira)\n";
     return 0;

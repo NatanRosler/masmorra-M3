@@ -738,6 +738,34 @@ static bool moverParaMelhorVizinho(Jogo& jogo, Monstro& m,
     return true;
 }
 
+// v1.33: o chefe, o mini-chefe e os ajudantes perseguem o herói sem sair da
+// sala deles (o portão está fechado durante a luta).
+static bool moverNaSala(Jogo& jogo, Monstro& m) {
+    const Andar& andar = andarAtual(jogo);
+    const Mapa& mapa = andar.mapa;
+    int melhorValor = jogo.distanciaAteJogador[m.y][m.x], melhorD = -1;
+    for (int d = 0; d < 8; d++) {
+        int dx = DIRECOES_DX[d], dy = DIRECOES_DY[d];
+        int nx = m.x + dx, ny = m.y + dy;
+        if (!podeMover(mapa, m.x, m.y, dx, dy) || !celulaLivre(jogo, m, nx, ny)) continue;
+        if (!dentroDaSalaDoChefe(andar, nx, ny) || enfeiteSolido(andar.enfeites[ny][nx])) continue;
+        int v = jogo.distanciaAteJogador[ny][nx];
+        if (v == INALCANCAVEL) continue;
+        if (melhorValor == INALCANCAVEL || v < melhorValor) { melhorValor = v; melhorD = d; }
+    }
+    if (melhorD < 0) return false;
+    m.x += DIRECOES_DX[melhorD];
+    m.y += DIRECOES_DY[melhorD];
+    return true;
+}
+
+// O grupo do chefe na luta: se já alcança o herói com um golpe, fica parado
+// atacando; senão, anda na direção dele (dentro da sala).
+static void lutarNaSala(Jogo& jogo, Monstro& m, int indice) {
+    if (Combate::segurarPosicao(jogo, indice)) return;
+    moverNaSala(jogo, m);
+}
+
 static void moverAoAcaso(Jogo& jogo, Monstro& m) {
     const Mapa& mapa = mapaAtual(jogo);
     int primeira = sortear(jogo.sorte, 0, 7);
@@ -975,11 +1003,16 @@ static int agirComoVigia(Jogo& jogo, Monstro& m, int indice, bool percebe) {
 }
 
 // v1.23.1: o guarda-costas do chefe dorme e acorda junto com ele e nunca se
-// afasta mais de 2 casas dele (não sai caçando sozinho). Se o jogador encostar,
-// a batalha começa (e o chefe e o outro guarda entram, ver jogo.cpp).
+// afasta mais de 2 casas dele (não sai caçando sozinho).
+// v1.33: na luta (o chefe caçando, com a sala), ele persegue o herói na sala.
 static bool agirComoGuarda(Jogo& jogo, Monstro& m, int indice, const Monstro& chefe) {
     m.estado = chefe.estado == DORMINDO ? DORMINDO : chefe.estado == FUGINDO ? CACANDO : chefe.estado;
     if (m.estado == DORMINDO) return false;
+    const Andar& andar = andarAtual(jogo);
+    if (m.estado == CACANDO && andar.salaDoChefe.existe && dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) {
+        lutarNaSala(jogo, m, indice);
+        return false;
+    }
     int dx = std::abs(m.x - chefe.x), dy = std::abs(m.y - chefe.y);
     if ((dx > dy ? dx : dy) > 2) {
         static int pertoDoChefe[MAPA_ALTURA][MAPA_LARGURA];
@@ -995,10 +1028,19 @@ static bool agirComoGuarda(Jogo& jogo, Monstro& m, int indice, const Monstro& ch
 // Uma ação do monstro. Devolve true se ele alcançou o jogador (começa a batalha).
 static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
     const TipoMonstro& t = tipoDe(m);
-    // v1.24: o mini-chefe não sai do lugar (a luta começa quando o jogador
-    // entra na sala dele; os ajudantes ficam em volta, ver agirComoGuarda).
-    if (t.especial & MINI_CHEFE) return false;
     Andar& andar = andarAtual(jogo);
+    // v1.24: o mini-chefe espera na sala dele (a luta começa quando o jogador
+    // entra). v1.33: na luta, ele persegue o herói pela sala.
+    if (t.especial & MINI_CHEFE) {
+        if (m.estado == CACANDO && dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) lutarNaSala(jogo, m, indice);
+        return false;
+    }
+    // O chefe final, caçando, também luta dentro do salão do trono.
+    if ((t.especial & CHEFE) && m.estado == CACANDO && andar.salaDoChefe.existe &&
+        dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) {
+        lutarNaSala(jogo, m, indice);
+        return false;
+    }
     int distancia = jogo.distanciaAteJogador[m.y][m.x];
 
     // O monstro vê o jogador se o jogador vê a célula dele (a linha de visão

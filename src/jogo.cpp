@@ -705,6 +705,7 @@ static void conferirEncontroComOChefe(Jogo& jogo) {
     jogo.encontrosComOChefe++;
     pararDeDescansar(jogo, "");
     if (andar.salaDoChefe.existe && dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) jogo.portaoFechado = true;
+    ajustarNivelDoChefe(andarAtual(jogo).monstros[chefe], jogo.jogador.nivel);   // fica do seu nível (+1)
     if (!jogo.modoAutomatico) cenaDoChefe(jogo, chefe, falasDoChefe(jogo, primeira), primeira);
     // v1.33: a luta começa ali mesmo, no mapa (o chefe e os guardas caçam você).
     for (int i = 0; i < andar.numMonstros; i++) {
@@ -734,6 +735,7 @@ static void conferirSalaDoChefe(Jogo& jogo) {
         Monstro& g = andar.monstros[i];
         if (doGrupoDoChefe(g)) { g.estado = CACANDO; g.turnosSemBatalha = 0; }
     }
+    ajustarNivelDoChefe(m, jogo.jogador.nivel);
     if (!jogo.modoAutomatico) cenaDoMiniChefe(jogo, chefe, primeira);
     registrarAvistado(jogo, m, true);
     mostrarDica(jogo, DICA_MINI_CHEFE);
@@ -850,6 +852,11 @@ static bool moverJogador(Jogo& jogo, int dx, int dy) {
     // Porta da arena durante o desafio: nem a chave abre.
     if (dentroDoMapa(novoX, novoY) && portaDaArenaFechada(andarAtual(jogo), novoX, novoY)) {
         adicionarMensagem(jogo, "A porta da arena só abre quando o desafio terminar!");
+        return false;
+    }
+    // v1.33: o portão da sala do chefe fica fechado durante a luta.
+    if (dentroDoMapa(novoX, novoY) && jogo.portaoFechado && mapa.celulas[novoY][novoX] == PORTAO) {
+        adicionarMensagem(jogo, "O portão está fechado! Ele só abre quando a luta acabar.");
         return false;
     }
     // Porta trancada: abre se o jogador tiver uma chave (só de frente).

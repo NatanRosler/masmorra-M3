@@ -956,7 +956,7 @@ void hud(const Jogo& jogo) {
         texto(nome+"  Nv "+std::to_string(m->nivel),78,yChip+7,18,m->campeao?OURO:TEXTO);
         // v1.33: o elemento aparece depois do primeiro golpe que ele leva.
         if(enfrentadaNaPartida(jogo,m->tipo)) {
-            etiquetaDeElemento(m->elemento,78,yChip+31,11);
+            etiquetaDeElemento(Combate::elementoDoMonstro(jogo,(int)(m-andarAtual(jogo).monstros)),78,yChip+31,11);
             if(m->campeao) texto("campeão",160,yChip+33,14,OURO);
         } else texto(m->campeao?"campeão: mais forte que o normal":"o elemento aparece no primeiro golpe",78,yChip+33,14,APAGADO);
     }
@@ -1393,23 +1393,28 @@ std::vector<std::string> gritosDaEspecie(char simbolo) {
     }
     return {"!"};
 }
-struct Grito { int monstro; std::string texto; double inicio; Voz voz; size_t tocados; int contador; };
+const double DURACAO_DO_GRITO=1.8;
+// dura: quanto tempo o balão fica (v1.33: as falas dos chefes na luta ficam mais).
+struct Grito { int monstro; std::string texto; double inicio; Voz voz; size_t tocados; int contador; double dura=DURACAO_DO_GRITO; };
 std::vector<Grito> gritos;
 int estadoAntes[MAX_MONSTROS];
 int andarDosGritos=-1, monstrosDosGritos=-1;
 double ultimoGrito=0;
-const double DURACAO_DO_GRITO=1.8;
 
 void atualizarGritos(const Jogo& jogo) {
     const Andar& a=andarAtual(jogo);
     double agora=GetTime();
     // Andar novo (ou partida nova): começa do estado atual, sem gritaria.
-    if(jogo.andar!=andarDosGritos || a.numMonstros!=monstrosDosGritos) {
+    if(jogo.andar!=andarDosGritos || a.numMonstros<monstrosDosGritos) {
         andarDosGritos=jogo.andar; monstrosDosGritos=a.numMonstros;
         for(int i=0;i<a.numMonstros;i++) estadoAntes[i]=a.monstros[i].estado;
         gritos.clear();
         return;
     }
+    // v1.33: chegou um monstro novo (reforço do chefe, onda da arena): os
+    // balões que já estão na tela continuam.
+    for(int i=std::max(0,monstrosDosGritos);i<a.numMonstros;i++) estadoAntes[i]=a.monstros[i].estado;
+    monstrosDosGritos=a.numMonstros;
     for(int i=0;i<a.numMonstros;i++) {
         const Monstro& m=a.monstros[i];
         bool comecouACacar = m.estado==CACANDO && estadoAntes[i]!=CACANDO;
@@ -1424,7 +1429,7 @@ void atualizarGritos(const Jogo& jogo) {
         ultimoGrito=agora;
     }
     gritos.erase(std::remove_if(gritos.begin(),gritos.end(),[&](const Grito& g){
-        return agora-g.inicio>DURACAO_DO_GRITO || g.monstro>=a.numMonstros || !a.monstros[g.monstro].vivo; }),gritos.end());
+        return agora-g.inicio>g.dura || g.monstro>=a.numMonstros || !a.monstros[g.monstro].vivo; }),gritos.end());
 }
 // Balãozinho de grito (também usado pelo gnomo nas cenas). "x" e "y": ponto
 // da tela onde a ponta encosta (em cima da cabeça de quem grita).
@@ -1668,6 +1673,7 @@ const char* textoDoStatus(int codigo) {
         case 100: return "ATAQUE -"; case 101: return "DEFESA -"; case 102: return "SEMENTE!";
         case 103: return "ATAQUE +"; case 104: return "DEFESA +"; case 105: return "FOCO!";
         case 106: return "DERRETEU!"; case 107: return "APAGOU!"; case 108: return "SE SOLTOU!"; case 109: return "ACORDOU!";
+        case 110: return "FURIOSO: NÃO DORME!";
     }
     return "";
 }
@@ -1760,6 +1766,22 @@ void lerEventos(const Jogo& jogo) {
                                             6.0f+(k%5),agora,1.6+(k%7)*0.15,Efeitos::BOLINHA,0,MAPA});
                 }
                 break;
+            case Combate::EV_FALA:
+                if(ev.fala && ev.quem>=0 && ev.quem<andarAtual(jogo).numMonstros) {
+                    const Monstro& m=andarAtual(jogo).monstros[ev.quem];
+                    gritos.erase(std::remove_if(gritos.begin(),gritos.end(),[&](const Grito& g){ return g.monstro==ev.quem; }),gritos.end());
+                    gritos.push_back({ev.quem,ev.fala,agora,vozDoMonstro(tipoDe(m).simbolo),0,0,3.2});
+                }
+                break;
+            case Combate::EV_FURIA:
+                Efeitos::tremer(9,0.6);
+                Efeitos::piscar({255,60,40,255},0.35);
+                Efeitos::explosaoDoElemento(1,p.x,p.y,MAPA,1.4f);
+                break;
+            case Combate::EV_CHEGADA:
+                Efeitos::brilhoSubindo(p.x,p.y,{190,120,255,255},14,MAPA);
+                Efeitos::explosaoDoElemento(0,p.x,p.y,MAPA,0.6f);
+                break;
             case Combate::EV_ROLOU:
                 for(int k=0;k<8;k++)
                     Efeitos::criarParticula({p.x,p.y+8,-ev.dx*(20+k*4)+(k-4)*5.0f,-ev.dy*(20+k*4)-6,30,{170,160,140,180},
@@ -1834,6 +1856,13 @@ void enfeitesDoMonstro(const Jogo& jogo,int i,float px,float py) {
     float t=(float)GetTime();
     Vector2 c={px+12,py+12};
     if(mc.levouDano>0) DrawCircleV(c,13,{255,255,255,(unsigned char)(170*mc.levouDano/0.25f)});
+    // A fase 2 dos chefes: o Golem sem a casca brilha de magma; o chefe furioso, de vermelho.
+    if(mc.cascaQuebrada || (mc.furioso && (tipoDe(m).especial&CHEFE))) {
+        Color brilho=mc.cascaQuebrada?Color{255,120,30,0}:Color{230,30,40,0};
+        brilho.a=(unsigned char)(90+50*std::sin(t*7));
+        DrawCircleV(c,13,brilho);
+        if(std::fmod(t*3+i,1.0f)<0.5f) DrawCircleV({c.x+std::sin(t*5)*8,c.y-10-std::fmod(t*20,8.0f)},1.6f,{255,200,80,220});
+    }
     desenharStatus(mc.efeito,c,t+i,mc.efeito.semente>0);
     int maximo=vidaMaximaDoMonstro(m);
     if(m.vida<maximo || m.estado==CACANDO) {
@@ -1976,6 +2005,37 @@ void barraDeGolpes(const Jogo& jogo) {
     if(h.focado) chip("foco: crítico",OURO,0);
     if(Combate::estado().fumaca>0) chip("escondido na fumaça",APAGADO,Combate::estado().fumaca);
 }
+// A vida do chefe na luta: uma barra grande no alto da tela.
+void barraDoChefe(const Jogo& jogo) {
+    const Andar& a=andarAtual(jogo);
+    int chefe=-1;
+    for(int i=0;i<a.numMonstros;i++) {
+        const Monstro& m=a.monstros[i];
+        if(m.vivo && m.estado==CACANDO && (tipoDe(m).especial&(CHEFE|MINI_CHEFE)) && monstroAVista(jogo,m)) chefe=i;
+    }
+    if(chefe<0) return;
+    const Monstro& m=a.monstros[chefe];
+    const Combate::MonstroEmCombate& mc=Combate::estado().monstros[chefe];
+    float t=(float)GetTime();
+    Rectangle r={450,16,540,70};
+    DrawRectangleRounded(r,0.25f,8,{14,10,22,225});
+    bool fase2=(mc.furioso && (tipoDe(m).especial&CHEFE)) || mc.cascaQuebrada;
+    Color borda=fase2?Color{255,(unsigned char)(70+50*std::sin(t*8)),50,255}:Color{170,90,200,230};
+    DrawRectangleRoundedLinesEx(r,0.25f,8,2.2f,borda);
+    std::string nome=nomeDaEspecie(m); nome[0]=(char)std::toupper((unsigned char)nome[0]);
+    texto(nome,r.x+18,r.y+8,20,OURO);
+    float xn=r.x+18+larguraDoTexto(nome,20)+10;
+    texto("Nv "+std::to_string(m.nivel),xn,r.y+11,16,CIANO);
+    if(enfrentadaNaPartida(jogo,m.tipo)) etiquetaDeElemento(Combate::elementoDoMonstro(jogo,chefe),xn+larguraDoTexto("Nv "+std::to_string(m.nivel),16)+10,r.y+10,11);
+    if(fase2) textoCentro(mc.cascaQuebrada?"SEM A CASCA":"FURIOSO",r.x+r.width-70,r.y+10,15,{255,120,80,255});
+    int maximo=vidaMaximaDoMonstro(m);
+    float f=std::clamp((float)m.vida/std::max(1,maximo),0.0f,1.0f);
+    Rectangle b={r.x+18,r.y+40,r.width-36,16};
+    DrawRectangleRounded(b,0.5f,6,{40,20,40,255});
+    if(f>0) DrawRectangleRounded({b.x,b.y,std::max(8.0f,b.width*f),b.height},0.5f,6,fase2?Color{240,80,60,255}:Color{200,70,190,255});
+    DrawLineEx({b.x+b.width/2,b.y-2},{b.x+b.width/2,b.y+b.height+2},1.5f,{255,255,255,90});   // a metade: a fase 2
+    textoCentro(std::to_string(m.vida)+" / "+std::to_string(maximo),b.x+b.width/2,b.y-1,14,TEXTO);
+}
 }  // namespace CombateNaTela
 
 void mapa(const Jogo& jogo) {
@@ -2067,7 +2127,7 @@ void mapa(const Jogo& jogo) {
         bool completo;
         size_t bytes=letrasReveladas(g.texto,idade,26*ritmoDaVoz(g.voz),completo);
         if(bytes>g.tocados) { vozDasLetras(g.texto,g.tocados,bytes,g.voz,g.contador); g.tocados=bytes; }
-        float alfa = idade>DURACAO_DO_GRITO-0.4 ? (float)((DURACAO_DO_GRITO-idade)/0.4) : 1.0f;
+        float alfa = idade>g.dura-0.4 ? (float)((g.dura-idade)/0.4) : 1.0f;
         float subida=(float)std::min(idade,0.25)*24;
         Vector2 p=casaNaTela(monstrosSuaves[g.monstro].x+0.5f,monstrosSuaves[g.monstro].y);
         balaozinho(g.texto.substr(0,bytes),p.x,p.y+4-subida,alfa);
@@ -2077,7 +2137,7 @@ void mapa(const Jogo& jogo) {
     faixaDeDestaque(jogo);
     hud(jogo);
     // v1.33: a barra de golpes e o alvo do mouse.
-    if(!jogo.morto && !jogo.venceu) CombateNaTela::barraDeGolpes(jogo);
+    if(!jogo.morto && !jogo.venceu) { CombateNaTela::barraDeGolpes(jogo); CombateNaTela::barraDoChefe(jogo); }
     if(mostrarMira && !IsKeyDown(KEY_TAB)) {
         Vector2 m=Ui::mouseVirtual();
         DrawCircleLinesV(m,9,{255,235,170,200});

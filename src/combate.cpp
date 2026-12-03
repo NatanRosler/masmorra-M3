@@ -14,6 +14,7 @@
 #include "conquistas.h"
 #include "loja.h"
 #include "dicas.h"
+#include "tema.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -64,17 +65,34 @@ Ficha fichaDoHeroi(const Jogo& jogo) {
     return f;
 }
 
-Ficha fichaDoMonstro(const Monstro& m) {
+// Os golpes do monstro na luta (o Golem sem a casca usa os de magma).
+void golpesNaLuta(const Jogo& jogo, int i, int golpes[MAX_GOLPES], int& n, int* semBonus = nullptr) {
+    const Monstro& m = andarAtual(jogo).monstros[i];
+    if (E.monstros[i].cascaQuebrada) {
+        static const int MAGMA[4] = { G_LABAREDA, G_INFERNO, G_ESMAGAR, G_BRASA };
+        n = 4;
+        for (int s = 0; s < 4; s++) golpes[s] = MAGMA[s];
+        if (semBonus) semBonus[0] = semBonus[1] = -1;
+        return;
+    }
+    golpesDoMonstro(m, golpes, n, semBonus);
+}
+
+Ficha fichaDoMonstro(const Jogo& jogo, int i) {
+    const Monstro& m = andarAtual(jogo).monstros[i];
     const TipoMonstro& t = tipoDe(m);
     Ficha f;
     f.nivel = m.nivel;
+    f.elemento = (Elemento)elementoDoMonstro(jogo, i);
     f.ataque = atributoPeloNivel(t.baseAtaque, m.nivel) * dificuldadeAtual().ataqueDosMonstros / 100;
     if (t.especial & MINI_CHEFE) f.ataque = f.ataque * ataqueDoMiniChefe(salaDoMiniChefe(m.tipo)) / 100;
+    // O ambiente fortalece um elemento (Água na caverna, Trevas na cripta, Fogo no vulcão).
+    f.ataque = f.ataque * bonusDoAmbiente(jogo.andar, f.elemento) / 100;
     f.defesa = atributoPeloNivel(t.baseDefesa, m.nivel);
+    if (E.monstros[i].cascaQuebrada) f.defesa = f.defesa * 7 / 10;
     f.esquiva = esquivaDoMonstro(m);
-    f.elemento = m.elemento;
     int golpes[MAX_GOLPES], n = 0;
-    golpesDoMonstro(m, golpes, n, f.semBonus);
+    golpesNaLuta(jogo, i, golpes, n, f.semBonus);
     return f;
 }
 
@@ -138,7 +156,7 @@ Monstro& monstro(Jogo& jogo, int i) { return andarAtual(jogo).monstros[i]; }
 
 // Códigos de EV_STATUS que não são um Status: os textos que sobem.
 enum { ST_ATAQUE_BAIXO = 100, ST_DEFESA_BAIXA, ST_SEMENTE, ST_ATAQUE_ALTO, ST_DEFESA_ALTA, ST_FOCO,
-       ST_DEGELO, ST_APAGOU, ST_SOLTOU, ST_ACORDOU };
+       ST_DEGELO, ST_APAGOU, ST_SOLTOU, ST_ACORDOU, ST_FURIOSO };
 
 void eventoDeStatus(int codigo, bool noHeroi, int quem, float x, float y) {
     Evento ev;
@@ -155,6 +173,12 @@ void eventoDeStatus(int codigo, bool noHeroi, int quem, float x, float y) {
 bool aplicarStatus(Jogo& jogo, EfeitoDeStatus& ef, int s, Elemento elemento, bool heroi, bool chefe,
                    int quem, float x, float y) {
     if (s == SEM_STATUS || ef.status != SEM_STATUS || imune(s, elemento)) return false;
+    // O chefe furioso não dorme nem congela.
+    if (!heroi && quem >= 0 && (s == ADORMECIDO || s == CONGELADO) && E.monstros[quem].furioso &&
+        (tipoDe(andarAtual(jogo).monstros[quem]).especial & CHEFE)) {
+        eventoDeStatus(ST_FURIOSO, false, quem, x, y);
+        return false;
+    }
     ef.status = s;
     ef.tempo = ef.total = duracaoDoStatus(s, heroi, chefe);
     ef.tique = 0;
@@ -188,7 +212,7 @@ void efeitoNoAlvo(Jogo& jogo, int golpe, int alvo, int atacante) {
     const Golpe& g = GOLPES[golpe];
     bool noHeroi = alvo < 0;
     EfeitoDeStatus& ef = noHeroi ? E.heroi.efeito : E.monstros[alvo].efeito;
-    Elemento el = noHeroi ? jogo.jogador.elemento : monstro(jogo, alvo).elemento;
+    Elemento el = noHeroi ? jogo.jogador.elemento : (Elemento)elementoDoMonstro(jogo, alvo);
     bool chefe = !noHeroi && ehChefe(monstro(jogo, alvo));
     float x = noHeroi ? E.heroi.x : (float)monstro(jogo, alvo).x;
     float y = noHeroi ? E.heroi.y : (float)monstro(jogo, alvo).y;
@@ -368,7 +392,7 @@ void acertarMonstro(Jogo& jogo, int i, int golpe, bool certeiro) {
         return;
     }
     acordar();
-    Ficha a = fichaDoHeroi(jogo), b = fichaDoMonstro(m);
+    Ficha a = fichaDoHeroi(jogo), b = fichaDoMonstro(jogo, i);
     int vezes = g.efeito == DOIS_GOLPES ? 2 : g.efeito == TRES_GOLPES ? 3 : 1;
     int total = 0;
     for (int v = 0; v < vezes && m.vida > 0; v++) {
@@ -399,12 +423,12 @@ void acertarMonstro(Jogo& jogo, int i, int golpe, bool certeiro) {
     else if (arma >= 0 && m.vida > 0 && total > 0 && sortear(jogo.sorte, 1, 100) <= 10) {
         bool chefe = ehChefe(m);
         switch (arma) {
-            case FOGO: aplicarStatus(jogo, mc.efeito, QUEIMADO, m.elemento, false, chefe, i, x, y); break;
-            case VENENO: aplicarStatus(jogo, mc.efeito, ENVENENADO, m.elemento, false, chefe, i, x, y); break;
-            case PEDRA: aplicarStatus(jogo, mc.efeito, ATORDOADO, m.elemento, false, chefe, i, x, y); break;
-            case GELO: aplicarStatus(jogo, mc.efeito, CONGELADO, m.elemento, false, chefe, i, x, y); break;
-            case RAIO: aplicarStatus(jogo, mc.efeito, PARALISADO, m.elemento, false, chefe, i, x, y); break;
-            case LUZ: aplicarStatus(jogo, mc.efeito, OFUSCADO, m.elemento, false, chefe, i, x, y); break;
+            case FOGO: aplicarStatus(jogo, mc.efeito, QUEIMADO, (Elemento)elementoDoMonstro(jogo, i), false, chefe, i, x, y); break;
+            case VENENO: aplicarStatus(jogo, mc.efeito, ENVENENADO, (Elemento)elementoDoMonstro(jogo, i), false, chefe, i, x, y); break;
+            case PEDRA: aplicarStatus(jogo, mc.efeito, ATORDOADO, (Elemento)elementoDoMonstro(jogo, i), false, chefe, i, x, y); break;
+            case GELO: aplicarStatus(jogo, mc.efeito, CONGELADO, (Elemento)elementoDoMonstro(jogo, i), false, chefe, i, x, y); break;
+            case RAIO: aplicarStatus(jogo, mc.efeito, PARALISADO, (Elemento)elementoDoMonstro(jogo, i), false, chefe, i, x, y); break;
+            case LUZ: aplicarStatus(jogo, mc.efeito, OFUSCADO, (Elemento)elementoDoMonstro(jogo, i), false, chefe, i, x, y); break;
             case AGUA: mc.efeito.defesaBaixa = 6; eventoDeStatus(ST_DEFESA_BAIXA, false, i, x, y); break;
             default: break;
         }
@@ -483,7 +507,7 @@ void acertarHeroi(Jogo& jogo, int i, int golpe) {
         efeitoNoAlvo(jogo, golpe, -1, i);
         return;
     }
-    Ficha a = fichaDoMonstro(m), b = fichaDoHeroi(jogo);
+    Ficha a = fichaDoMonstro(jogo, i), b = fichaDoHeroi(jogo);
     int vezes = g.efeito == DOIS_GOLPES ? 2 : g.efeito == TRES_GOLPES ? 3 : 1;
     int total = 0;
     for (int v = 0; v < vezes && j.vida > 0; v++) {
@@ -633,7 +657,7 @@ int escolherGolpeDoMonstro(Jogo& jogo, int i, float distancia) {
     const MonstroEmCombate& mc = E.monstros[i];
     const Heroi& h = E.heroi;
     int golpes[MAX_GOLPES], n = 0;
-    golpesDoMonstro(m, golpes, n);
+    golpesNaLuta(jogo, i, golpes, n);
     int opcoes[MAX_GOLPES], pesos[MAX_GOLPES], k = 0, soma = 0;
     for (int s = 0; s < n; s++) {
         int gi = golpes[s];
@@ -667,6 +691,16 @@ int escolherGolpeDoMonstro(Jogo& jogo, int i, float distancia) {
         if (r <= 0) return opcoes[s];
     }
     return opcoes[k - 1];
+}
+
+// O mini-chefe vivo da sala "tipoDeSala" neste andar (-1 = nenhum).
+int miniChefeDaSala(const Jogo& jogo, int tipoDeSala) {
+    const Andar& a = andarAtual(jogo);
+    for (int i = 0; i < a.numMonstros; i++) {
+        const Monstro& m = a.monstros[i];
+        if (m.vivo && (tipoDe(m).especial & MINI_CHEFE) && salaDoMiniChefe(m.tipo) == tipoDeSala) return i;
+    }
+    return -1;
 }
 
 void heroiCaiu(Jogo& jogo) {
@@ -715,7 +749,182 @@ void derrotar(Jogo& jogo, int i, int elementoDoGolpe) {
     for (Projetil& t : E.tiros)
         if (t.ativo && t.doMonstro && t.dono == i) t.ativo = false;
     tocarSom(SOM_DESMAIO);
+    // O esqueleto do Necromante levanta de novo daqui a pouco (até 3 vezes),
+    // enquanto o Necromante estiver de pé.
+    if (m.guarda && (tipoDe(m).especial & REMONTA) && miniChefeDaSala(jogo, ALTAR_DO_NECROMANTE) >= 0 &&
+        E.esqueletosLevantados < 3) {
+        for (Estado::Levantar& l : E.levantar)
+            if (l.monstro < 0) { l.monstro = i; l.tempo = 4.0f; break; }
+    }
     monstroDerrotado(jogo, m);   // jogo.cpp: experiência, prêmios, conquistas
+}
+
+// ---- Chefes ----------------------------------------------------------------------
+// O balão com a fala de um monstro (o texto precisa ser fixo: fica no evento).
+void fala(int i, const Monstro& m, const char* texto) {
+    Evento ev;
+    ev.tipo = EV_FALA;
+    ev.quem = i;
+    ev.x = (float)m.x;
+    ev.y = (float)m.y;
+    ev.fala = texto;
+    emitir(ev);
+}
+
+// Uma casa livre dentro da sala do chefe, longe do herói (para quem chega na luta).
+bool casaLivreNaSala(Jogo& jogo, int& x, int& y) {
+    const Andar& a = andarAtual(jogo);
+    const SalaDoChefe& s = a.salaDoChefe;
+    if (!s.existe) return false;
+    int opcoes[MAPA_LARGURA * 4][2], n = 0;
+    for (int yy = s.y + 1; yy < s.y + s.altura - 1; yy++)
+        for (int xx = s.x + 1; xx < s.x + s.largura - 1 && n < MAPA_LARGURA * 4; xx++) {
+            TipoCelula c = a.mapa.celulas[yy][xx];
+            if ((c != CHAO && c != TEIA && c != POCA) || !dentroDaSalaDoChefe(a, xx, yy) || enfeiteSolido(a.enfeites[yy][xx])) continue;
+            if (monstroEm(a, xx, yy) >= 0 || std::max(std::abs(xx - jogo.jogador.x), std::abs(yy - jogo.jogador.y)) < 3) continue;
+            opcoes[n][0] = xx;
+            opcoes[n][1] = yy;
+            n++;
+        }
+    if (n == 0) return false;
+    int k = sortear(jogo.sorte, 0, n - 1);
+    x = opcoes[k][0];
+    y = opcoes[k][1];
+    return true;
+}
+
+// Um ajudante novo entra na luta (o guarda do Rei, o filhote da Rainha).
+bool chamarReforco(Jogo& jogo, int tipo, Som som, const std::string& aviso) {
+    int x, y;
+    if (!casaLivreNaSala(jogo, x, y)) return false;
+    Andar& a = andarAtual(jogo);
+    int folga = dificuldadeAtual().folgaDeNivel > 0 ? dificuldadeAtual().folgaDeNivel : 0;
+    int nivel = std::max(1, jogo.jogador.nivel - folga - FOLGA_DOS_GUARDAS);
+    int k = criarMonstroExtra(a, tipo, x, y, nivel, jogo.elementoDaEspecie[tipo]);
+    if (k < 0) return false;
+    Monstro& m = a.monstros[k];
+    m.guarda = true;
+    m.estado = CACANDO;
+    a.numMonstros = std::max(a.numMonstros, k + 1);
+    E.monstros[k] = MonstroEmCombate();
+    E.monstros[k].recarga = 1.0f;
+    registrarAvistado(jogo, m, true);
+    E.reforcos++;
+    tocarSom(som);
+    adicionarMensagem(jogo, aviso, MSG_PERIGO);
+    Evento ev;
+    ev.tipo = EV_CHEGADA;
+    ev.quem = k;
+    ev.x = (float)x;
+    ev.y = (float)y;
+    emitir(ev);
+    return true;
+}
+
+// A "fase 2" de cada chefe, os filhotes e as teias da Rainha e os esqueletos
+// do Necromante.
+void conferirChefes(Jogo& jogo, float dt) {
+    Andar& a = andarAtual(jogo);
+    const Heroi& h = E.heroi;
+    for (int i = 0; i < a.numMonstros; i++) {
+        Monstro& m = a.monstros[i];
+        MonstroEmCombate& mc = E.monstros[i];
+        if (!m.vivo || m.estado != CACANDO || !(tipoDe(m).especial & (CHEFE | MINI_CHEFE))) continue;
+        bool metade = m.vida * 2 <= vidaMaximaDoMonstro(m);
+        Evento furia;
+        furia.tipo = EV_FURIA;
+        furia.quem = i;
+        furia.x = (float)m.x;
+        furia.y = (float)m.y;
+        if (tipoDe(m).especial & CHEFE) {
+            if (metade && !mc.furioso) {
+                mc.furioso = true;
+                mc.efeito.forte = 1e9f;   // até o fim da luta
+                if (mc.efeito.status == ADORMECIDO || mc.efeito.status == CONGELADO) mc.efeito.status = SEM_STATUS;
+                tocarSom(SOM_RUGIDO);
+                fala(i, m, "Você... me FERIU? Agora você vai conhecer as profundezas!");
+                emitir(furia);
+                adicionarMensagem(jogo, "O Senhor das Profundezas fica FURIOSO! Bate mais forte e não dorme mais.", MSG_PERIGO);
+            }
+            continue;
+        }
+        switch (salaDoMiniChefe(m.tipo)) {
+            case SALA_DO_REI:   // com metade da vida, apita e chama mais um guarda
+                if (metade && !mc.furioso) {
+                    mc.furioso = true;
+                    fala(i, m, "Mais guardas! AGORA!");
+                    chamarReforco(jogo, tipoDoAjudante(SALA_DO_REI), SOM_CORNETA, "O Rei Goblin sopra o apito: chegou mais um guarda!");
+                }
+                break;
+            case FORJA_DO_GOLEM:   // com metade da vida, a casca de pedra se parte
+                if (metade && !mc.cascaQuebrada) {
+                    mc.cascaQuebrada = true;
+                    mc.efeito.forte = 1e9f;
+                    mc.efeito.status = SEM_STATUS;
+                    mc.preparando = 0;
+                    mc.golpeAtual = -1;
+                    tocarSom(SOM_RACHADURA);
+                    fala(i, m, "GRRR... a casca... PARTIU!");
+                    emitir(furia);
+                    adicionarMensagem(jogo, "A casca do Golem se parte! Agora ele é de Fogo, mais forte, mas mais fácil de ferir.", MSG_PERIGO);
+                }
+                break;
+            case NINHO_DA_RAINHA: {
+                // A cada 8 s desce um filhote (até 3); a cada 5 s, teias perto do herói.
+                E.relogioDoNinho += dt;
+                E.relogioDaTeia += dt;
+                if (E.relogioDoNinho >= 8.0f && E.reforcos < 3) {
+                    E.relogioDoNinho = 0;
+                    fala(i, m, "Desçam, meus filhos!");
+                    chamarReforco(jogo, tipoDoAjudante(NINHO_DA_RAINHA), SOM_FOLHAS, "Um filhote desce pelo fio da teia!");
+                }
+                if (E.relogioDaTeia >= 5.0f) {
+                    E.relogioDaTeia = 0;
+                    for (int k = 0; k < 2; k++) {
+                        int x = casa(h.x) + sortear(jogo.sorte, -2, 2), y = casa(h.y) + sortear(jogo.sorte, -2, 2);
+                        if ((x == jogo.jogador.x && y == jogo.jogador.y) || !dentroDaSalaDoChefe(a, x, y)) continue;
+                        tecerTeia(a, x, y);
+                    }
+                    tocarSom(SOM_FOLHAS);
+                }
+                break;
+            }
+            default: break;
+        }
+    }
+    // Os esqueletos do Necromante voltando.
+    int necro = miniChefeDaSala(jogo, ALTAR_DO_NECROMANTE);
+    for (Estado::Levantar& l : E.levantar) {
+        if (l.monstro < 0) continue;
+        if (necro < 0 || E.esqueletosLevantados >= 3) { l.monstro = -1; continue; }
+        l.tempo -= dt;
+        if (l.tempo > 0) continue;
+        Monstro& m = a.monstros[l.monstro];
+        int k = l.monstro;
+        l.monstro = -1;
+        if (m.vivo) continue;
+        int x = m.x, y = m.y;
+        if (monstroEm(a, x, y) >= 0 || (x == jogo.jogador.x && y == jogo.jogador.y)) {
+            if (!casaLivreNaSala(jogo, x, y)) continue;
+        }
+        m.x = x;
+        m.y = y;
+        m.vivo = true;
+        m.vida = vidaMaximaDoMonstro(m);
+        m.estado = CACANDO;
+        E.monstros[k] = MonstroEmCombate();
+        E.monstros[k].recarga = 1.0f;
+        E.esqueletosLevantados++;
+        tocarSom(SOM_REMONTA);
+        fala(necro, a.monstros[necro], "Levante-se, servo!");
+        adicionarMensagem(jogo, "O Necromante ergue o cajado: o esqueleto se levanta de novo!", MSG_PERIGO);
+        Evento ev;
+        ev.tipo = EV_CHEGADA;
+        ev.quem = k;
+        ev.x = (float)x;
+        ev.y = (float)y;
+        emitir(ev);
+    }
 }
 
 // O golpe G aprendido ao subir de nível (pausa e escolhe o lugar se já sabe 4).
@@ -880,6 +1089,12 @@ float fatorDeVelocidade(const Jogo&) {
 
 bool golpePronto(const Jogo& jogo, int slot) {
     return slot >= 0 && slot < jogo.jogador.numGolpes && E.heroi.recarga[slot] <= 0 && E.heroi.entreGolpes <= 0;
+}
+
+int elementoDoMonstro(const Jogo& jogo, int i) {
+    if (i < 0 || i >= andarAtual(jogo).numMonstros) return NORMAL;
+    if (E.monstros[i].cascaQuebrada) return FOGO;
+    return andarAtual(jogo).monstros[i].elemento;
 }
 
 const char* nomeDoStatus(int status) {
@@ -1074,7 +1289,7 @@ bool segurarPosicao(const Jogo& jogo, int i) {
     float d;
     if (!querAtacar(jogo, m, d)) return false;
     int golpes[MAX_GOLPES], n = 0;
-    golpesDoMonstro(m, golpes, n);
+    golpesNaLuta(jogo, i, golpes, n);
     float maior = 0;
     for (int s = 0; s < n; s++)
         if (!golpeEmSiMesmo(golpes[s])) maior = std::max(maior, alcanceUtil(golpes[s]));
@@ -1141,6 +1356,9 @@ void atualizar(Jogo& jogo, int ms) {
     if (E.andarDoEstado != jogo.andar) {   // trocou de andar: outro grupo de monstros
         for (MonstroEmCombate& mc : E.monstros) mc = MonstroEmCombate();
         for (Projetil& t : E.tiros) t.ativo = false;
+        for (Estado::Levantar& l : E.levantar) l.monstro = -1;
+        E.reforcos = E.esqueletosLevantados = 0;
+        E.relogioDoNinho = E.relogioDaTeia = 0;
         E.andarDoEstado = jogo.andar;
         h.x = (float)j.x;
         h.y = (float)j.y;
@@ -1257,6 +1475,7 @@ void atualizar(Jogo& jogo, int ms) {
         else mc.recarga = 0.3f;   // nada alcança: tenta de novo daqui a pouco
     }
     if (heroiCaiuAgora) return;
+    conferirChefes(jogo, dt);
 
     // ---- Música: batalha enquanto alguém caça você; a do chefe na sala dele ----------
     if (musica > 0) E.calmaria = 0;
