@@ -249,6 +249,12 @@ void abrirFicha(Jogo& jogo);
 // O jogador desmaiou (batalha perdida ou armadilha): gasta uma vida e volta
 // para a entrada do andar. Sem vidas, é o fim do jogo.
 void desmaiar(Jogo& jogo, const std::string& causa);
+// v1.33 (combate de ação, combate.cpp): o herói caiu na luta contra o monstro
+// "monstro" (-1 = nenhum em especial): os monstros que caçavam se recuperam e
+// o herói perde uma vida.
+void perderVidaNoMapa(Jogo& jogo, int monstro);
+// Um monstro foi derrotado no mapa: experiência, moedas, prêmios e conquistas.
+void monstroDerrotado(Jogo& jogo, Monstro& m);
 
 // comMonstros = false serve só para os testes automáticos.
 void iniciarJogo(Jogo& jogo, uint32_t semente, bool comMonstros = true);

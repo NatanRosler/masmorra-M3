@@ -75,7 +75,7 @@ void titulo() {
 void inicio(int cursor) {
     titulo();
     texto("Explore treze andares, descubra itens e",151,258,23,TEXTO);
-    texto("enfrente criaturas em combates por turnos.",151,288,23,TEXTO);
+    texto("enfrente criaturas em combates de ação.",151,288,23,TEXTO);
     for(int i=0;i<numBotoes();i++) {
         Rectangle r=botaoDoMenu(i);
         bool hover=CheckCollisionPointRec(mouseVirtual(),r);
@@ -106,7 +106,7 @@ const char* EXPLICACOES[NUM_LINHAS] = {
     "Volume dos golpes, itens e menus. A tecla O liga e desliga todo o som.",
     "Volume dos sons de cada andar (vento, gotas, lava), das salas especiais e dos passos.",
     "Ocupa a tela toda. A tecla F11 também troca, em qualquer tela do jogo.",
-    "Tamanho do mapa na tela. No jogo, a roda do mouse e as teclas + e - também mudam.",
+    "Tamanho do mapa na tela. No jogo, as teclas + e - (ou Ctrl + roda do mouse) também mudam.",
     "Rápidas: as animações da batalha levam metade do tempo.",
     "Falas e história: a velocidade com que as letras aparecem (Enter mostra tudo).",
     "Automática: as frases da luta passam sozinhas (Enter adianta). Manual: esperam o Enter.",

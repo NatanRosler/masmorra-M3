@@ -1510,3 +1510,54 @@ v1.31.
 
 Este é o primeiro passo para o multiplayer em cima do solo: depois vêm o
 combate de ação no solo (no lugar da batalha por turnos) e os heróis extras.
+
+## Combate de ação no solo (v1.33)
+
+A batalha por turnos saiu do solo: a luta agora acontece no próprio mapa, em
+tempo real, como no multiplayer. A lógica fica em `src/combate.h/.cpp` (sem
+raylib) e usa as regras do solo: a fórmula de dano com nível, ataque e defesa,
+o bônus do próprio elemento, a eficácia, a arma elemental, o crítico e os
+atributos da ficha (Força = dano, Constituição = vida e defesa, Destreza =
+precisão e crítico, Agilidade = esquiva e velocidade).
+
+- **O herói**: WASD anda, o mouse mira (o herói olha para o cursor), 1 a 4
+  ou a roda do mouse escolhem o golpe (ou um clique na barra de golpes; o
+  zoom do mapa ficou no `+`/`-` e no Ctrl + roda) e o botão esquerdo usa
+  (segurado, repete). Cada golpe tem o formato e o alcance de `acao.cpp`; a
+  coluna e o relâmpago caem no cursor (até o alcance). Clicar num botão da
+  tela não vira golpe (`mouseSobreUmBotao`). Espaço rola (invencível por um
+  instante; solta da teia); Q bebe a poção que cura sem desperdiçar.
+- **PP virou recarga**: golpes com menos PP demoram mais para voltar
+  (`Acao::recargaDoGolpe`), e entre dois golpes quaisquer há 0,4 s.
+- **Os monstros** caçam como antes (`monstros.cpp`), mas no lugar de abrir a
+  batalha param quando alcançam o herói com um golpe e marcam em vermelho, no
+  chão, onde ele vai cair (`prepararGolpe`). Dá para sair de baixo. A vida
+  deles é o dobro da ficha (`VIDA_NO_COMBATE_DE_ACAO`), porque o herói bate
+  bem mais vezes que nos turnos.
+- **Ataque surpresa**: monstro dormindo (ou distraído, com o herói furtivo)
+  leva crítico e não esquiva (vale a conquista "Na surdina").
+- **Status em tempo real**: queimado (2%/s por 4 s e bate mais fraco; a água
+  apaga), envenenado (3%/s por 6 s; no herói para em 1 de vida), congelado
+  (o Fogo derrete), paralisado (metade da velocidade, recargas mais longas e
+  travadas), adormecido (acorda ao apanhar), atordoado, preso (rolar solta),
+  ofuscado (erra mais) e a semente (suga e cura quem plantou). Os chefes
+  ficam metade do tempo dormindo, congelados ou atordoados.
+- **Itens**: as poções também tiram o status, o Antídoto tira o status, o
+  Éter recarrega todos os golpes e a Bomba de Fumaça faz os monstros te
+  perderem de vista por 5 segundos.
+- **Subir de nível** no meio da luta: com 4 golpes, o jogo pausa e mostra a
+  tela do pergaminho para escolher qual esquecer.
+- **Desmaiar** gasta uma vida como antes (`perderVidaNoMapa`): quem caçava se
+  recupera e o herói volta para a entrada do andar, invencível por 2 s.
+- **Tela** (`tela_grafica.cpp`, `CombateNaTela`): as marcas vermelhas que
+  enchem até o golpe sair, as animações de `golpes_no_mapa.cpp`, os
+  projéteis, os números que sobem (sem se misturar), os efeitos de status em
+  cima de cada um, a mira do golpe escolhido, a vida dos monstros que estão
+  lutando e a barra de golpes embaixo (golpe escolhido, recarga, chance do
+  efeito, rolar e poções). A música de batalha toca enquanto alguém te caça.
+- Os chefes e os mini-chefes, por enquanto, lutam como monstros fortes no
+  mapa (com a cena de antes); as fases, os esqueletos do Necromante e as
+  ondas da arena vêm no próximo passo.
+
+Testes: `tests/combate_test.cpp`.
+

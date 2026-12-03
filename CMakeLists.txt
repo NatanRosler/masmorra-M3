@@ -41,6 +41,7 @@ set(FONTES_DA_LOGICA
     src/diario.cpp
     src/conquistas.cpp
     src/acao.cpp
+    src/combate.cpp
 )
 
 # Junta tudo que é estático, para o jogo rodar em outro computador sem

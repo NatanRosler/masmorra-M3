@@ -292,7 +292,7 @@ static bool usarBau(Jogo& jogo, int indice) {
     }
     e.usado = true;
     if (e.mimico) {
-        // O baú tinha dentes! Ele vira um monstro e a batalha começa na hora.
+        // O baú tinha dentes! Ele vira um monstro e ataca na hora.
         int tipo = tipoDoMimico();
         int m = criarMonstroExtra(andar, tipo, e.x, e.y, 2 * jogo.andar + 1, jogo.elementoDaEspecie[tipo]);
         // O baú some do mapa (o mímico fica no lugar dele).
@@ -300,8 +300,7 @@ static bool usarBau(Jogo& jogo, int indice) {
         if (m < 0) return false;
         tocarSom(SOM_MIMICO);
         adicionarMensagem(jogo, "O baú abre a boca... É um MÍMICO!", MSG_PERIGO);
-        jogo.batalhaPendente = m;
-        return true;
+        return true;   // v1.33: ele já nasce caçando e ataca no mapa
     }
     int item = itemDoBau(jogo);
     tocarSom(SOM_ITEM);

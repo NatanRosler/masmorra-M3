@@ -24,7 +24,7 @@ void cenaDoChefe(const Jogo&, int, const std::vector<std::string>&, bool) {}
 int escolherNaFicha(const Jogo&, int&) { return -1; }
 int escolherNaMochila(const Jogo&, const std::vector<int>&, int&) { return -1; }
 bool mochilaMostraEquipamento() { return true; }
-int escolherGolpeParaEsquecer(const Jogo&, int) { return -1; }
+int escolherGolpeParaEsquecer(const Jogo&, int, bool) { return -1; }
 void alternarMapaInteiro() {}
 void mostrarDiario(const Jogo&) {}
 void mostrarConquistas(const Jogo*) {}

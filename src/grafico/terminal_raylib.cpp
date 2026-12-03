@@ -47,6 +47,13 @@ void definirModoTexto(bool ligado) { modoTexto = ligado; }
 void registrarOpcao(Rectangle r, int indice, int cursor) { opcoes.push_back({r,indice,cursor}); }
 void registrarAtalho(Rectangle r, int tecla) { atalhos.push_back({r,tecla}); }
 void limparOpcoes() { opcoes.clear(); atalhos.clear(); }
+// v1.33: o mouse está em cima de um botão da tela (o clique não vira golpe)?
+bool mouseSobreUmBotao() {
+    Vector2 p=Ui::mouseVirtual();
+    for (const auto& a:atalhos) if (CheckCollisionPointRec(p,a.r)) return true;
+    for (const auto& o:opcoes) if (CheckCollisionPointRec(p,o.r)) return true;
+    return false;
+}
 
 bool shiftSegurado() {
     return IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
@@ -121,6 +128,11 @@ static int teclaDoFrame() {
         }
     }
     int ch=GetCharPressed();
+    // v1.33: o teclado numérico anda (as setas acima); o número que ele também
+    // escreve não chega como tecla (no mapa, 1 a 4 escolhem o golpe).
+    if (ch>='0' && ch<='9') {
+        for (int k=KEY_KP_0;k<=KEY_KP_9;k++) if (IsKeyDown(k)||IsKeyReleased(k)) return TECLA_NENHUMA;
+    }
     // A letra do WASD já virou seta acima: não chega de novo como letra.
     if(!modoTexto && (ch=='w'||ch=='a'||ch=='s'||ch=='d'||ch=='W'||ch=='A'||ch=='S'||ch=='D')) return TECLA_NENHUMA;
     if(ch>=32 && ch<=126) return ch;

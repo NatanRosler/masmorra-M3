@@ -1,5 +1,6 @@
 // itens.cpp
 #include "itens.h"
+#include "combate.h"
 #include "som.h"
 #include "tela.h"
 #include "jogo.h"
@@ -669,12 +670,19 @@ bool usarItemForaDaBatalha(Jogo& jogo, int tipo) {
                 adicionarMensagem(jogo, "Você lê o Pergaminho do Mapa: o andar inteiro aparece no mapa!", MSG_BOA);
                 return true;
             }
-            adicionarMensagem(jogo, "A Bomba de Fumaça só serve na batalha: ela garante a fuga.");
+            if (tipo == I_BOMBA_DE_FUMACA) {   // v1.33: os monstros te perdem de vista por 5 segundos
+                Combate::bombaDeFumaca(jogo);
+                j.mochila[tipo]--;
+                adicionarMensagem(jogo, "Puf! Uma nuvem de fumaça: os monstros perderam você de vista.", MSG_BOA);
+                return true;
+            }
             return false;
 
         case POCAO:
             if (t.curaPorcento > 0) {
-                if (j.vida >= j.vidaMaxima) {
+                // v1.33: a poção também tira o efeito de status (veneno, fogo...).
+                bool comStatus = Combate::estado().heroi.efeito.status != SEM_STATUS;
+                if (j.vida >= j.vidaMaxima && !comStatus) {
                     adicionarMensagem(jogo, "Sua vida já está cheia.");
                     return false;
                 }
@@ -682,15 +690,23 @@ bool usarItemForaDaBatalha(Jogo& jogo, int tipo) {
                 tocarSom(SOM_CURA);
                 j.vida += j.vidaMaxima * t.curaPorcento / 100;
                 if (j.vida > j.vidaMaxima) j.vida = j.vidaMaxima;
+                Combate::curarStatusDoHeroi(jogo);
+                efeitoNoMapa(jogo, EFEITO_CURA, j.x, j.y, j.vida - antes);
                 adicionarMensagem(jogo, "Você bebe " + nomeComArtigo(tipo) + " e recupera "
                                         + std::to_string(j.vida - antes) + " de vida.");
             } else if (t.restauraPP) {
+                // v1.33: o Éter recarrega todos os golpes na hora.
                 tocarSom(SOM_ETER);
-                for (int s = 0; s < j.numGolpes; s++) j.pp[s] = GOLPES[j.golpes[s]].ppMaximo;
-                adicionarMensagem(jogo, "Você bebe " + nomeComArtigo(tipo) + ". Seus golpes recuperaram os PP!");
+                Combate::recarregarGolpes(jogo);
+                adicionarMensagem(jogo, "Você bebe " + nomeComArtigo(tipo) + ". Todos os seus golpes estão prontos!");
             } else {
-                adicionarMensagem(jogo, "Fora da batalha você não está sob nenhum efeito.");
-                return false;
+                // Antídoto: tira o status (e a semente e os golpes que enfraquecem).
+                if (!Combate::curarStatusDoHeroi(jogo)) {
+                    adicionarMensagem(jogo, "Você não está sob nenhum efeito.");
+                    return false;
+                }
+                tocarSom(SOM_ANTIDOTO);
+                adicionarMensagem(jogo, "Você bebe " + nomeComArtigo(tipo) + ". Você se sente bem de novo!", MSG_BOA);
             }
             j.mochila[tipo]--;
             return true;

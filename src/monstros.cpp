@@ -1,5 +1,6 @@
 // monstros.cpp
 #include "monstros.h"
+#include "combate.h"
 #include "tema.h"
 #include "sala_do_chefe.h"
 #include "jogo.h"
@@ -454,7 +455,7 @@ void acompanharJogador(Jogo& jogo) {
     }
 }
 
-int vidaMaximaDoMonstro(const Monstro& m) {
+static int vidaPelaFicha(const Monstro& m) {
     // v1.24: os mini-chefes também têm vida fixa (sala_do_chefe.cpp).
     if (tipoDe(m).especial & MINI_CHEFE) return vidaDoMiniChefe(salaDoMiniChefe(m.tipo));
     // v1.23.1: o chefe tem vida fixa (uma por dificuldade). Pela fórmula ele
@@ -464,6 +465,12 @@ int vidaMaximaDoMonstro(const Monstro& m) {
     int vida = vidaPeloNivel(tipoDe(m).baseVida, m.nivel) * (100 + dificuldadeAtual().vidaDosMonstros) / 100;
     if (m.campeao) vida = vida * 3 / 2;   // campeão: +50% de vida
     return vida;
+}
+
+int vidaMaximaDoMonstro(const Monstro& m) {
+    // v1.33: no combate de ação o herói bate bem mais vezes que nos turnos
+    // (cada golpe tem a sua recarga), então os monstros têm mais vida.
+    return vidaPelaFicha(m) * VIDA_NO_COMBATE_DE_ACAO / 100;
 }
 
 int monstroEm(const Andar& andar, int x, int y) {
@@ -694,16 +701,6 @@ static bool celulaLivre(const Jogo& jogo, const Monstro& m, int x, int y) {
     if (andar.mapa.celulas[y][x] == LAVA && !(tipoDe(m).especial & ANDA_NA_LAVA)) return false;
     if (especialEm(andar, x, y) >= 0) return false;       // fonte, altar, baú, gongo
     return monstroEm(andar, x, y) < 0;
-}
-
-static bool podeAtacarJogador(const Jogo& jogo, const Monstro& m) {
-    int dx = jogo.jogador.x - m.x;
-    int dy = jogo.jogador.y - m.y;
-    if (dx < -1 || dx > 1 || dy < -1 || dy > 1 || (dx == 0 && dy == 0)) return false;
-    // Dentro da lojinha o jogador está protegido.
-    if (andarAtual(jogo).zonaSegura[jogo.jogador.y][jogo.jogador.x]) return false;
-    // Mesma regra do jogador: não ataca "cortando a quina" de uma parede.
-    return podeMover(mapaAtual(jogo), m.x, m.y, dx, dy);
 }
 
 // Função usada por TODOS os movimentos: olha os 8 vizinhos num "mapa de
@@ -954,10 +951,7 @@ static void fugirParaLonge(Jogo& jogo, Monstro& m) {
 // Devolve 1 se começou a batalha, 0 se já agiu, -1 para seguir o normal.
 static int agirComoVigia(Jogo& jogo, Monstro& m, int indice, bool percebe) {
     if (m.cornetas >= 2) {
-        if (podeAtacarJogador(jogo, m) && m.turnosSemBatalha == 0) {
-            jogo.batalhaPendente = indice;
-            return 1;
-        }
+        (void)indice;   // v1.33: parado no lugar; ataca no mapa quando alcança (combate.cpp)
         return 0;
     }
     if (m.cornetas == 1 && m.estado == FUGINDO) {
@@ -993,10 +987,8 @@ static bool agirComoGuarda(Jogo& jogo, Monstro& m, int indice, const Monstro& ch
         moverParaMelhorVizinho(jogo, m, pertoDoChefe, true);
         return false;
     }
-    if (podeAtacarJogador(jogo, m) && m.turnosSemBatalha == 0) {
-        jogo.batalhaPendente = indice;
-        return true;
-    }
+    // v1.33: perto do chefe, fica parado; ataca no mapa quando alcança (combate.cpp).
+    (void)indice;
     return false;
 }
 
@@ -1012,6 +1004,7 @@ static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
     // O monstro vê o jogador se o jogador vê a célula dele (a linha de visão
     // vale para os dois lados). O jogador carrega luz, então é sempre visto.
     bool vejoJogador = jogo.linhaDeVisao[m.y][m.x] && distancia != INALCANCAVEL;
+    if (Combate::heroiEscondido(jogo)) vejoJogador = false;   // v1.33: bomba de fumaça
     // Descansando ou furtivo, o jogador faz menos barulho: alcance pela metade.
     bool silencioso = jogo.descansando || jogo.furtivo;
     int alcance = silencioso ? ALCANCE_DE_PERCEPCAO / 2 : ALCANCE_DE_PERCEPCAO;
@@ -1089,11 +1082,9 @@ static bool agirUmaVez(Jogo& jogo, Monstro& m, int indice) {
     }
 
     // ---- CACANDO -----------------------------------------------------------
-    // Alcançou o jogador: começa a batalha.
-    if (podeAtacarJogador(jogo, m) && m.turnosSemBatalha == 0) {
-        jogo.batalhaPendente = indice;
-        return true;
-    }
+    // v1.33: alcança o herói com algum golpe: fica parado e ataca no mapa
+    // (combate.cpp marca a área do golpe no chão antes).
+    if (Combate::segurarPosicao(jogo, indice)) return false;
     if ((t.especial & ERRATICO) && chance(jogo.sorte, 33)) {
         moverAoAcaso(jogo, m);
         return false;
@@ -1153,6 +1144,11 @@ void agirMonstros(Jogo& jogo, int ms) {
         if (m.atordoadoMs > 0) {
             m.atordoadoMs -= ms;
             if (m.atordoadoMs < 0) m.atordoadoMs = 0;
+            continue;
+        }
+        // v1.33: marcando um golpe, dormindo, congelado, preso...: não anda.
+        if (Combate::monstroOcupado(jogo, i)) {
+            m.tempoAcumulado = 0;
             continue;
         }
         m.tempoAcumulado += ms;

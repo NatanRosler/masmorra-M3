@@ -62,7 +62,8 @@ bool mochilaMostraEquipamento();
 // v1.27: o pergaminho com 4 golpes já sabidos: qual esquecer para aprender
 // "golpeNovo"? Devolve a posição do golpe (0 a 3) ou -1 para não aprender.
 // A versão gráfica mostra os golpes com elemento, poder e PP (como na batalha).
-int escolherGolpeParaEsquecer(const Jogo& jogo, int golpeNovo);
+// doNivel = true: o golpe veio de subir de nível (v1.33), não de um pergaminho.
+int escolherGolpeParaEsquecer(const Jogo& jogo, int golpeNovo, bool doNivel = false);
 
 // v1.25: o Tab no console alterna entre o mapa com zoom e o andar inteiro
 // (na versão gráfica, o Tab é lido direto do teclado e isto não faz nada).

@@ -22,6 +22,7 @@
 #include "visual.h"
 #include "tema.h"
 #include "salas.h"
+#include "combate.h"
 #include "raylib.h"
 #include <algorithm>
 #include <cmath>
@@ -70,17 +71,28 @@ int teclaDirecao(int dx, int dy) {
 bool direcaoDaTecla(int tecla, int& dx, int& dy) {
     dx = dy = 0;
     switch (tecla) {
-        case TECLA_CIMA: case '8': case 'w': dy=-1; break;
-        case TECLA_BAIXO: case '2': case 's': dy=1; break;
-        case TECLA_ESQUERDA: case '4': case 'a': dx=-1; break;
-        case TECLA_DIREITA: case '6': case 'd': dx=1; break;
-        case TECLA_HOME: case '7': dx=-1; dy=-1; break;
-        case TECLA_PAGE_UP: case '9': dx=1; dy=-1; break;
-        case TECLA_END: case '1': dx=-1; dy=1; break;
-        case TECLA_PAGE_DOWN: case '3': dx=1; dy=1; break;
+        // v1.33: os números de cima não andam mais (1 a 4 escolhem o golpe);
+        // o teclado numérico chega como as setas e continua andando.
+        case TECLA_CIMA: case 'w': dy=-1; break;
+        case TECLA_BAIXO: case 's': dy=1; break;
+        case TECLA_ESQUERDA: case 'a': dx=-1; break;
+        case TECLA_DIREITA: case 'd': dx=1; break;
+        case TECLA_HOME: dx=-1; dy=-1; break;
+        case TECLA_PAGE_UP: dx=1; dy=-1; break;
+        case TECLA_END: dx=-1; dy=1; break;
+        case TECLA_PAGE_DOWN: dx=1; dy=1; break;
         default: return false;
     }
     return true;
+}
+// As teclas de andar seguradas agora (WASD, setas e o teclado numérico).
+void direcaoSegurada(int& dx,int& dy) {
+    auto apertada=[](int k){ return IsKeyDown(k) || IsKeyPressed(k); };
+    bool cima=apertada(KEY_W)||apertada(KEY_UP)||apertada(KEY_KP_8)||apertada(KEY_HOME)||apertada(KEY_PAGE_UP)||apertada(KEY_KP_7)||apertada(KEY_KP_9);
+    bool baixo=apertada(KEY_S)||apertada(KEY_DOWN)||apertada(KEY_KP_2)||apertada(KEY_END)||apertada(KEY_PAGE_DOWN)||apertada(KEY_KP_1)||apertada(KEY_KP_3);
+    bool esq=apertada(KEY_A)||apertada(KEY_LEFT)||apertada(KEY_KP_4)||apertada(KEY_HOME)||apertada(KEY_END)||apertada(KEY_KP_7)||apertada(KEY_KP_1);
+    bool dir=apertada(KEY_D)||apertada(KEY_RIGHT)||apertada(KEY_KP_6)||apertada(KEY_PAGE_UP)||apertada(KEY_PAGE_DOWN)||apertada(KEY_KP_9)||apertada(KEY_KP_3);
+    dx=(int)dir-(int)esq; dy=(int)baixo-(int)cima;
 }
 struct CaminhadaLivre {
     float x=0, y=0;
@@ -165,14 +177,25 @@ struct CaminhadaLivre {
     void atualizar(Jogo& jogo,int tecla,float dt) {
         sincronizar(jogo);
         if (!IsWindowFocused()) { bloqueado=false; return; }
-        auto apertada=[](int k){ return IsKeyDown(k) || IsKeyPressed(k); };
-        bool cima=apertada(KEY_W)||apertada(KEY_UP)||apertada(KEY_KP_8)||apertada(KEY_EIGHT)||apertada(KEY_SEVEN)||apertada(KEY_NINE)||apertada(KEY_HOME)||apertada(KEY_PAGE_UP)||apertada(KEY_KP_7)||apertada(KEY_KP_9);
-        bool baixo=apertada(KEY_S)||apertada(KEY_DOWN)||apertada(KEY_KP_2)||apertada(KEY_TWO)||apertada(KEY_ONE)||apertada(KEY_THREE)||apertada(KEY_END)||apertada(KEY_PAGE_DOWN)||apertada(KEY_KP_1)||apertada(KEY_KP_3);
-        bool esq=apertada(KEY_A)||apertada(KEY_LEFT)||apertada(KEY_KP_4)||apertada(KEY_FOUR)||apertada(KEY_SEVEN)||apertada(KEY_ONE)||apertada(KEY_HOME)||apertada(KEY_END)||apertada(KEY_KP_7)||apertada(KEY_KP_1);
-        bool dir=apertada(KEY_D)||apertada(KEY_RIGHT)||apertada(KEY_KP_6)||apertada(KEY_SIX)||apertada(KEY_NINE)||apertada(KEY_THREE)||apertada(KEY_PAGE_UP)||apertada(KEY_PAGE_DOWN)||apertada(KEY_KP_9)||apertada(KEY_KP_3);
-        int dx=(int)dir-(int)esq, dy=(int)baixo-(int)cima;
-        if (!cima&&!baixo&&!esq&&!dir) direcaoDaTecla(tecla,dx,dy);
+        // v1.33: o rolamento e a Investida empurram o herói (combate.cpp).
+        const Combate::Heroi& heroi=Combate::estado().heroi;
+        if (heroi.impulso>0 && !jogo.morto && !jogo.venceu) {
+            float d=heroi.impVelocidade*std::clamp(dt,0.0f,0.05f);
+            int n=std::max(1,(int)std::ceil(d/0.08f));
+            bloqueado=false;
+            for (int i=0;i<n;i++) {
+                jogo.esperaDoJogadorMs=0;
+                if (!subpasso(jogo,heroi.impX*d/n,heroi.impY*d/n)) { Combate::pararImpulso(jogo); break; }
+            }
+            jogo.esperaDoJogadorMs=0;
+            return;
+        }
+        int dx, dy;
+        direcaoSegurada(dx,dy);
+        if (!dx&&!dy) direcaoDaTecla(tecla,dx,dy);
         if (!dx&&!dy) { bloqueado=false; return; }
+        // Congelado, dormindo, preso, atordoado: não anda.
+        if (!Combate::heroiPodeAndar(jogo)) return;
         if (dx!=bloqueioX || dy!=bloqueioY) bloqueado=false;
         bloqueioX=dx; bloqueioY=dy;
         if (bloqueado || jogo.morto || jogo.venceu) return;
@@ -180,7 +203,7 @@ struct CaminhadaLivre {
         if (jogo.esperaDoJogadorMs>0) return;
         float intervalo=(float)intervaloDoJogador(jogo.jogador)*multiplicadorDoPasso(andarAtual(jogo),jogo.jogador.x,jogo.jogador.y);
         if (estaFurtivo(jogo)) intervalo*=1.5f;
-        float distancia=1000.0f*std::clamp(dt,0.0f,0.05f)/intervalo;
+        float distancia=1000.0f*std::clamp(dt,0.0f,0.05f)/intervalo*Combate::fatorDeVelocidade(jogo);
         if (dx&&dy) distancia*=0.70710678f;
         int n=std::max(1,(int)std::ceil(distancia/0.08f));
         for (int i=0;i<n;i++) if (!subpasso(jogo,dx*distancia/n,dy*distancia/n)) break;
@@ -189,6 +212,7 @@ struct CaminhadaLivre {
 }
 
 void mostrarMultiplayer();
+Vector2 mouseNoMapa();   // tela_grafica.cpp (v1.33)
 
 int main(int argc, char* argv[]) {
     uint32_t sementeInicial = lerSemente(argc, argv);
@@ -223,6 +247,8 @@ int main(int argc, char* argv[]) {
         definirPartidaEmAndamento(&jogo);   // se a janela fechar, ela é salva
         CaminhadaLivre caminhada;
         caminhada.reiniciar(jogo);
+        Combate::reiniciar(jogo);   // v1.33: recargas e efeitos não vão no save
+        bool cliqueNoMapa = false;  // o botão esquerdo foi apertado no mapa (não num botão)
         long long ultimoInstante = relogioMs();
 
         while (jogo.rodando) {
@@ -237,6 +263,7 @@ int main(int argc, char* argv[]) {
                 int tecla = lerTecla();
                 if (tecla == 'n' || tecla == 'N') {
                     if (!novaPartida(jogo, sementeDoRelogio())) jogo.rodando = false;
+                    Combate::reiniciar(jogo);
                 } else if (tecla == 'q' || tecla == 'Q' || tecla == TECLA_ESC) {
                     jogo.rodando = false; // voltar ao menu grafico
                 }
@@ -260,10 +287,34 @@ int main(int argc, char* argv[]) {
                 ultimoInstante = relogioMs();
                 continue;
             }
+            // v1.33: o combate de ação. 1 a 4 escolhem o golpe; Espaço rola; Q
+            // bebe a poção; o botão esquerdo usa o golpe na direção do mouse.
+            if (tecla >= '1' && tecla <= '4') { Combate::escolherGolpe(jogo, tecla - '1'); tecla = TECLA_NENHUMA; }
+            else if (tecla >= '0' && tecla <= '9') tecla = TECLA_NENHUMA;   // os outros números não fazem nada
+            else if (tecla == ' ') {
+                int rx, ry;
+                direcaoSegurada(rx, ry);
+                Combate::rolar(jogo, (float)rx, (float)ry);
+                tecla = TECLA_NENHUMA;
+            } else if (tecla == 'q') { Combate::beberPocao(jogo); tecla = TECLA_NENHUMA; }
+            // A roda do mouse troca o golpe (para baixo: o próximo; com Ctrl é o zoom).
+            float roda = GetMouseWheelMove();
+            if (roda != 0 && !IsKeyDown(KEY_LEFT_CONTROL) && !IsKeyDown(KEY_RIGHT_CONTROL) && jogo.jogador.numGolpes > 0) {
+                int n = jogo.jogador.numGolpes;
+                int s = Combate::estado().heroi.selecionado + (roda < 0 ? 1 : -1);
+                Combate::escolherGolpe(jogo, (s % n + n) % n);
+            }
+            Vector2 alvo = mouseNoMapa();
+            Combate::mirar(jogo, alvo.x, alvo.y);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) cliqueNoMapa = !mouseSobreUmBotao() && !IsKeyDown(KEY_TAB);
+            if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) cliqueNoMapa = false;
+            if (cliqueNoMapa && IsWindowFocused()) Combate::usarGolpe(jogo, alvo.x, alvo.y);   // segurar repete
+
             int dx=0,dy=0;
             bool comando = tecla != TECLA_NENHUMA && tecla != TECLA_REDIMENSIONOU && !direcaoDaTecla(tecla,dx,dy);
             if (comando) processarTecla(jogo,tecla);
             else caminhada.atualizar(jogo,tecla,ms/1000.0f);
+            Combate::posicaoExataDoHeroi(jogo, caminhada.x, caminhada.y);
             avancarTempo(jogo, ms);
             ultimoInstante = relogioMs();
         }

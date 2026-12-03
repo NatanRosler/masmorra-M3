@@ -1,5 +1,7 @@
 // jogo.cpp
 #include "jogo.h"
+#include "combate.h"
+#include "loja.h"
 #include "sala_do_chefe.h"
 #include "conquistas.h"
 #include "salvar.h"
@@ -490,6 +492,50 @@ static void premioDoCampeao(Jogo& jogo, const Monstro& m) {
     else guardarOuLargar(jogo, tipo);
 }
 
+// O que um monstro derrotado deixa: conquistas, a chave, o prêmio do mímico,
+// do campeão e do mini-chefe, e a vitória, se for o chefe.
+static void premiosDoMonstro(Jogo& jogo, Monstro& m) {
+    std::string nome = nomeComArtigoDoMonstro(m);
+    jogo.monstrosMortos++;
+    adicionarMensagem(jogo, "Você derrotou " + nome + "!");
+    // v1.26: conquistas da batalha.
+    ganharConquista(jogo, C_PRIMEIROS_PASSOS);
+    if (m.tipo == tipoDoMimico()) ganharConquista(jogo, C_DESCONFIADO);
+    if (tipoDe(m).especial & MINI_CHEFE) {
+        static const int DA_SALA[4] = { C_REI_DEPOSTO, C_FIM_DO_NINHO, C_OSSOS_NO_CHAO, C_CORACAO_APAGADO };
+        int sala = salaDoMiniChefe(m.tipo);
+        if (sala >= 0 && sala < 4) ganharConquista(jogo, DA_SALA[sala]);
+    }
+    if (tipoDe(m).especial & CHEFE) {
+        ganharConquista(jogo, C_LIBERTADOR);
+        if (nivelDaDificuldade() >= DIFICIL) ganharConquista(jogo, C_CORAGEM);
+        if (nivelDaDificuldade() >= IMPOSSIVEL) ganharConquista(jogo, C_LENDA);
+        if (jogo.tempoMs < 45LL * 60 * 1000) ganharConquista(jogo, C_RELAMPAGO);
+    }
+    if (tipoDe(m).especial & CHEFE) {
+        jogo.venceu = true;   // fim de jogo: vitória!
+        tocarMusica(SEM_MUSICA);
+        tocarSom(SOM_VITORIA);
+        adicionarMensagem(jogo, "O Senhor das Profundezas caiu! Valdoria está livre!", MSG_BOA);
+        // Vencer o Difícil (ou o próprio Impossível) libera o modo Impossível.
+        if (!jogo.modoAutomatico && nivelDaDificuldade() >= DIFICIL && !opcoes().impossivelLiberado) {
+            opcoes().impossivelLiberado = true;
+            salvarOpcoes();
+            adicionarMensagem(jogo, "Modo IMPOSSÍVEL liberado! Ninguém voltou de lá... ainda.", MSG_BOA);
+        }
+        if (!jogo.modoAutomatico) mostrarFinal(jogo, textoDoFinal(jogo));
+    }
+    if (m.carregaChave) {
+        jogo.jogador.mochila[I_CHAVE]++;
+        jogo.itensColetados++;
+        adicionarMensagem(jogo, comMaiusculaInicial(nome) + " carregava uma chave! Agora ela é sua.", MSG_BOA);
+        revelarPortaDoTesouro(jogo);
+    }
+    recompensaDoMimico(jogo, m);
+    premioDoCampeao(jogo, m);
+    if (tipoDe(m).especial & MINI_CHEFE) recompensaDoMiniChefe(jogo, m);   // v1.24
+}
+
 static void resolverBatalha(Jogo& jogo) {
     acompanharJogador(jogo);   // os monstros não ficam muito abaixo do seu nível
     Monstro* participantes[MAX_INIMIGOS];
@@ -522,44 +568,7 @@ static void resolverBatalha(Jogo& jogo) {
         Monstro& m = *participantes[i];
         std::string nome = nomeComArtigoDoMonstro(m);
         if (!m.vivo) {
-            jogo.monstrosMortos++;
-            adicionarMensagem(jogo, "Você derrotou " + nome + "!");
-            // v1.26: conquistas da batalha.
-            if (resultado == VITORIA) ganharConquista(jogo, C_PRIMEIROS_PASSOS);
-            if (m.tipo == tipoDoMimico()) ganharConquista(jogo, C_DESCONFIADO);
-            if (tipoDe(m).especial & MINI_CHEFE) {
-                static const int DA_SALA[4] = { C_REI_DEPOSTO, C_FIM_DO_NINHO, C_OSSOS_NO_CHAO, C_CORACAO_APAGADO };
-                int sala = salaDoMiniChefe(m.tipo);
-                if (sala >= 0 && sala < 4) ganharConquista(jogo, DA_SALA[sala]);
-            }
-            if (tipoDe(m).especial & CHEFE) {
-                ganharConquista(jogo, C_LIBERTADOR);
-                if (nivelDaDificuldade() >= DIFICIL) ganharConquista(jogo, C_CORAGEM);
-                if (nivelDaDificuldade() >= IMPOSSIVEL) ganharConquista(jogo, C_LENDA);
-                if (jogo.tempoMs < 45LL * 60 * 1000) ganharConquista(jogo, C_RELAMPAGO);
-            }
-            if (tipoDe(m).especial & CHEFE) {
-                jogo.venceu = true;   // fim de jogo: vitória!
-                tocarMusica(SEM_MUSICA);
-                tocarSom(SOM_VITORIA);
-                adicionarMensagem(jogo, "O Senhor das Profundezas caiu! Valdoria está livre!", MSG_BOA);
-                // Vencer o Difícil (ou o próprio Impossível) libera o modo Impossível.
-                if (!jogo.modoAutomatico && nivelDaDificuldade() >= DIFICIL && !opcoes().impossivelLiberado) {
-                    opcoes().impossivelLiberado = true;
-                    salvarOpcoes();
-                    adicionarMensagem(jogo, "Modo IMPOSSÍVEL liberado! Ninguém voltou de lá... ainda.", MSG_BOA);
-                }
-                if (!jogo.modoAutomatico) mostrarFinal(jogo, textoDoFinal(jogo));
-            }
-            if (m.carregaChave) {
-                jogo.jogador.mochila[I_CHAVE]++;
-                jogo.itensColetados++;
-                adicionarMensagem(jogo, comMaiusculaInicial(nome) + " carregava uma chave! Agora ela é sua.", MSG_BOA);
-                revelarPortaDoTesouro(jogo);
-            }
-            recompensaDoMimico(jogo, m);
-            premioDoCampeao(jogo, m);
-            if (tipoDe(m).especial & MINI_CHEFE) recompensaDoMiniChefe(jogo, m);   // v1.24
+            premiosDoMonstro(jogo, m);
         } else if (m.estado == FUGINDO) {
             adicionarMensagem(jogo, comMaiusculaInicial(nome) + " fugiu de você.");
         }
@@ -580,6 +589,45 @@ static void resolverBatalha(Jogo& jogo) {
         perderVida(jogo, participantes, quantos);
     }
     conferirConquistas(jogo);   // v1.26
+}
+
+// v1.33: combate de ação (combate.cpp). Um monstro caiu no mapa.
+void monstroDerrotado(Jogo& jogo, Monstro& m) {
+    registrarDerrota(m);
+    int experiencia = tipoDe(m).experienciaBase * m.nivel / 6 * dificuldadeAtual().experiencia / 100;
+    int moedas = moedasDoMonstro(jogo, m.nivel, (tipoDe(m).especial & CHEFE) != 0);
+    if (m.campeao) { experiencia *= 2; moedas *= 3; }      // campeão: prêmio maior
+    if (m.cornetas >= 2) moedas *= 2;                       // o gnomo que parou de fugir
+    Combate::ganharExperiencia(jogo, experiencia, moedas);
+    premiosDoMonstro(jogo, m);
+    // O grupo do chefe caiu todo: o portão abre.
+    if (jogo.portaoFechado) {
+        bool resta = false;
+        const Andar& andar = andarAtual(jogo);
+        for (int i = 0; i < andar.numMonstros; i++) resta = resta || doGrupoDoChefe(andar.monstros[i]);
+        if (!resta) jogo.portaoFechado = false;
+    }
+    conferirConquistas(jogo);
+}
+
+// v1.33: o herói caiu na luta no mapa. Quem caçava se recupera e volta a vagar.
+void perderVidaNoMapa(Jogo& jogo, int monstro) {
+    Andar& andar = andarAtual(jogo);
+    for (int i = 0; i < andar.numMonstros; i++) {
+        Monstro& m = andar.monstros[i];
+        if (!m.vivo || (m.estado != CACANDO && !doGrupoDoChefe(m))) continue;
+        m.vida = vidaMaximaDoMonstro(m);
+        m.estado = VAGANDO;
+        m.turnosSemBatalha = 10;
+    }
+    jogo.portaoFechado = false;
+    std::string causa = "derrotado nas profundezas";
+    if (monstro >= 0 && monstro < andar.numMonstros) {
+        const TipoMonstro& t = tipoDe(andar.monstros[monstro]);
+        jogo.algoz = andar.monstros[monstro].tipo;   // v1.26: aparece no resumo do fim
+        causa = "derrotado por " + umOuUma(t) + t.nome;
+    }
+    desmaiar(jogo, causa);
 }
 
 // -----------------------------------------------------------------------------
@@ -652,12 +700,19 @@ static void conferirEncontroComOChefe(Jogo& jogo) {
     jogo.chefeAVista = chefe >= 0;
     if (chefe < 0 || estavaAVista || jogo.batalhaPendente >= 0) return;
     if (andar.monstros[chefe].turnosSemBatalha > 0) return;   // acabou de vencer você: dá um respiro
+    if (andar.monstros[chefe].estado == CACANDO) return;      // v1.33: já está lutando
     bool primeira = jogo.encontrosComOChefe == 0;
     jogo.encontrosComOChefe++;
     pararDeDescansar(jogo, "");
     if (andar.salaDoChefe.existe && dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) jogo.portaoFechado = true;
     if (!jogo.modoAutomatico) cenaDoChefe(jogo, chefe, falasDoChefe(jogo, primeira), primeira);
-    jogo.batalhaPendente = chefe;
+    // v1.33: a luta começa ali mesmo, no mapa (o chefe e os guardas caçam você).
+    for (int i = 0; i < andar.numMonstros; i++) {
+        Monstro& g = andarAtual(jogo).monstros[i];
+        if (doGrupoDoChefe(g)) { g.estado = CACANDO; g.turnosSemVerJogador = 0; g.turnosSemBatalha = 0; }
+    }
+    registrarAvistado(jogo, andar.monstros[chefe], true);
+    Combate::estado().musica = 0;   // a cena trocou a música: o combate escolhe de novo
 }
 
 // v1.24: entrou na sala de um mini-chefe? O portão fecha atrás do jogador, a
@@ -667,7 +722,7 @@ static void conferirEncontroComOChefe(Jogo& jogo) {
 static void conferirSalaDoChefe(Jogo& jogo) {
     Andar& andar = andarAtual(jogo);
     const SalaDoChefe& s = andar.salaDoChefe;
-    if (!s.existe || s.tipo == SALAO_DO_TRONO || jogo.batalhaPendente >= 0) return;
+    if (!s.existe || s.tipo == SALAO_DO_TRONO || jogo.batalhaPendente >= 0 || jogo.portaoFechado) return;
     if (!dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) return;
     int chefe = chefeDaSala(andar);
     if (chefe < 0 || andar.monstros[chefe].turnosSemBatalha > 0) return;
@@ -680,7 +735,9 @@ static void conferirSalaDoChefe(Jogo& jogo) {
         if (doGrupoDoChefe(g)) { g.estado = CACANDO; g.turnosSemBatalha = 0; }
     }
     if (!jogo.modoAutomatico) cenaDoMiniChefe(jogo, chefe, primeira);
-    jogo.batalhaPendente = chefe;
+    registrarAvistado(jogo, m, true);
+    mostrarDica(jogo, DICA_MINI_CHEFE);
+    Combate::estado().musica = 0;   // v1.33: a luta é no mapa
 }
 
 void avancarTempo(Jogo& jogo, int ms) {
@@ -693,6 +750,9 @@ void avancarTempo(Jogo& jogo, int ms) {
 
     // Monstros (se um alcançar o jogador, a batalha começa).
     if (jogo.comMonstros && jogo.batalhaPendente < 0) agirMonstros(jogo, ms);
+    // v1.33: os golpes, os projéteis e os efeitos de status (combate.cpp).
+    if (jogo.comMonstros && jogo.batalhaPendente < 0) Combate::atualizar(jogo, ms);
+    if (jogo.morto || jogo.venceu) return;
     if (jogo.batalhaPendente < 0) conferirEncontroComOChefe(jogo);   // o chefe pode ter entrado na sua visão
     if (jogo.batalhaPendente < 0) conferirSalaDoChefe(jogo);
     if (jogo.batalhaPendente >= 0) {
@@ -829,14 +889,8 @@ static bool moverJogador(Jogo& jogo, int dx, int dy) {
         return false;
     }
 
-    // Andar na direção de um monstro começa uma batalha. Chegando furtivo
-    // num monstro que não percebeu o jogador, é um ataque surpresa.
-    int alvo = monstroEm(andarAtual(jogo), novoX, novoY);
-    if (alvo >= 0) {
-        jogo.batalhaPendente = alvo;
-        if (jogo.furtivo && andarAtual(jogo).monstros[alvo].estado == VAGANDO) jogo.ataqueSurpresa = alvo;
-        return true;
-    }
+    // v1.33: a luta é no mapa (combate.cpp): o monstro só bloqueia a passagem.
+    if (monstroEm(andarAtual(jogo), novoX, novoY) >= 0) return false;
 
     // Escadas, como no Brogue: andar para dentro delas troca de andar.
     TipoCelula destino = mapa.celulas[novoY][novoX];

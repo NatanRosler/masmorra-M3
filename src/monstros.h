@@ -162,6 +162,8 @@ void tornarCampeao(Monstro& m);
 
 // Vida máxima do monstro (depende da espécie e do nível).
 int vidaMaximaDoMonstro(const Monstro& m);
+// v1.33: a vida dos monstros no combate de ação, em % da vida da ficha.
+const int VIDA_NO_COMBATE_DE_ACAO = 200;
 // Sobe o nível dos monstros do andar que ficaram muito abaixo do jogador
 // (Dificuldade::folgaDeNivel). Chamada ao chegar no andar e antes de cada batalha.
 void acompanharJogador(Jogo& jogo);

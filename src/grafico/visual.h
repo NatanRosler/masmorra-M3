@@ -68,6 +68,7 @@ void definirRedesenho(std::function<void()> funcao);
 void registrarOpcao(Rectangle retangulo, int indice, int cursor);
 void limparOpcoes();
 void registrarAtalho(Rectangle retangulo, int tecla);
+bool mouseSobreUmBotao();   // v1.33: o clique do mouse cai num botão (não vira golpe)
 
 // Posição contínua do herói (em casas, com centro inteiro).
 void definirPosicaoLivre(float x, float y, int andar);

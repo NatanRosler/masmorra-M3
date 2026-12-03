@@ -5,7 +5,8 @@
 Roguelike em C++ inspirado no **Brogue**, feito para a disciplina de
 Algoritmos e Programação II da UNIVALI (M3). São treze andares gerados
 automaticamente, uma visão que revela o mapa conforme você anda, itens,
-monstros e batalhas por turnos no estilo dos Pokémon antigos. Nos andares 3,
+monstros e combate de ação no próprio mapa (golpes com formato e alcance,
+mirados com o mouse, e os elementos e status no estilo dos Pokémon antigos). Nos andares 3,
 6, 9 e 12, um mini-chefe guarda a escada na sala dele; no 13, o Senhor das
 Profundezas espera no salão do trono.
 
@@ -29,14 +30,18 @@ extraia. Não é preciso instalar nada.
 | Ação | Teclas |
 |---|---|
 | Andar | setas, `W` `A` `S` `D`, teclado numérico |
-| Diagonais | Home / PgUp / End / PgDn, teclado numérico (7 9 1 3) |
-| Batalhar | ande na direção do monstro |
+| Diagonais | Home / PgUp / End / PgDn, teclado numérico (7 9 1 3); os números de cima escolhem o golpe |
+| Mirar | mouse (o herói olha para o cursor; a área do golpe aparece no chão) |
+| Usar o golpe escolhido | botão esquerdo do mouse (segurado, repete) |
+| Trocar o golpe | `1`–`4`, roda do mouse ou clique na barra de golpes |
+| Rolar (desvia dos golpes) | `Espaço` |
+| Beber poção | `Q` |
 | Mochila (equipamento, golpes e itens; usar / equipar) | `I` |
 | Ficha (atributos e o que eles dão; distribuir pontos) | `C` |
 | Diário (missões e anotações) | `J` |
 | Bestiário (monstros já encontrados) | `E` |
 | Mapa inteiro e todos os detalhes | `Tab` segurado, ou um toque para deixar aberto |
-| Zoom do mapa | roda do mouse, `+` e `-` (versão gráfica; também em Opções) |
+| Zoom do mapa | `+` e `-`, `Ctrl` + roda do mouse (também em Opções) |
 | Empurrar caixa / conversar | ande na direção dela / da pessoa |
 | Descansar | `Z`: recupera vida (mais rápido a cada 5 níveis; qualquer tecla para) |
 | Modo furtivo | segure `Shift` enquanto anda (versão gráfica) ou `F` para ligar/desligar |
@@ -45,7 +50,6 @@ extraia. Não é preciso instalar nada.
 | Pausa (e Opções) | `Esc` |
 | Tela cheia | `F11` (versão gráfica) |
 | Ligar / desligar o som | `O` |
-| **Na batalha** | setas escolhem, `Enter` confirma, `Esc` volta, `1`–`4` atalhos, ou clique com o mouse |
 
 ### Semente (seed)
 
@@ -85,8 +89,9 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `src/opcoes.h/.cpp` | Opções (volumes de música, efeitos e ambiente, tela cheia, zoom, animações, velocidade do texto, batalha automática, dicas) gravadas em `opcoes.txt` |
 | `src/bestiario.h/.cpp` | Bestiário: monstros já vistos e vencidos, gravado em `bestiario.txt` (v1.18) |
 | `src/salas.h/.cpp` | Salas especiais: fonte, altar de sangue, baú dourado (mímico), arena e o viajante perdido |
-| `src/acao.h/.cpp` | Combate de ação (multiplayer, v1.29): formato, alcance, recarga e dano de cada golpe no mapa |
-| `src/grafico/golpes_no_mapa.h/.cpp` | Animações dos golpes no mapa do multiplayer (v1.30), no formato da área de cada golpe |
+| `src/acao.h/.cpp` | Combate de ação (v1.29): formato, alcance, recarga e dano de cada golpe no mapa |
+| `src/combate.h/.cpp` | Combate de ação no solo (v1.33): golpes do herói e dos monstros no mapa, marcas vermelhas, projéteis, status em tempo real, rolamento, experiência |
+| `src/grafico/golpes_no_mapa.h/.cpp` | Animações dos golpes no mapa (v1.30), no formato da área de cada golpe |
 | `src/diario.h/.cpp` | Diário (tecla J): missões do andar, missão principal e anotações do que as pessoas contaram (v1.26) |
 | `src/conquistas.h/.cpp` | As 19 conquistas, gravadas em `conquistas.txt`, e quando cada uma é ganha (v1.26) |
 | `src/versao.h` | A versão do jogo, que aparece na tela de início e no título da janela (atualize a cada versão nova) |
@@ -112,6 +117,7 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `src/grafico/icones_elementos.h` | Símbolo de cada um dos 10 elementos (v1.23) |
 | `src/grafico/chefes_sprites.h` | Desenhos dos 4 mini-chefes (o Golem tem 2) (v1.24) |
 | `src/grafico/fundos_batalha.h` | Fundo da batalha de cada sala de chefe (v1.24) |
+| `tests/combate_test.cpp` | Testes do combate de ação no solo (v1.33) |
 | `tests/sem_tela.cpp` | Para os testes automáticos: as funções de tela, teclado e som sem fazer nada (sem abrir janela) |
 
 Mais detalhes:

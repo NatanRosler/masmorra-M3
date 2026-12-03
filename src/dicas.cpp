@@ -22,11 +22,11 @@ struct TextoDaDica {
 // Na mesma ordem do enum Dica.
 static const TextoDaDica DICAS[NUM_DICAS] = {
     { "Bem-vindo à masmorra!",
-      "Ande com as setas ou WASD. O mapa começa escuro e se revela conforme você explora. "
-      "Desça pelas escadas até o 13º andar. A tecla ? mostra todos os comandos." },
+      "Ande com WASD (ou as setas). Mire com o mouse e clique para atacar: 1 a 4 escolhem o "
+      "golpe e Espaço rola. Desça pelas escadas até o 13º andar. A tecla ? mostra todos os comandos." },
     { "Vida baixa",
-      "Aperte Z para descansar: a vida e os PP voltam aos poucos (mais rápido a cada 5 níveis). "
-      "Um monstro aparecendo interrompe o descanso." },
+      "Aperte Z para descansar: a vida volta aos poucos (mais rápido a cada 5 níveis). "
+      "Um monstro aparecendo interrompe o descanso. No meio da luta, Q bebe uma poção." },
     { "Mochila",
       "Aperte I para abrir a mochila: lá você usa poções e equipa armas e escudos. "
       "Itens raros (cristais e chaves) brilham no chão." },
@@ -38,7 +38,7 @@ static const TextoDaDica DICAS[NUM_DICAS] = {
       "(vida e armadura), Destreza (precisão e crítico) e Agilidade (esquiva e velocidade)." },
     { "Caixas",
       "Ande contra uma caixa para empurrá-la. Empurrada contra um monstro, ela o deixa tonto "
-      "(ele perde a 1ª rodada da batalha). Caixas quebradas podem soltar itens e moedas." },
+      "por um instante. Caixas quebradas podem soltar itens e moedas." },
     { "Chave do andar",
       "Esta chave abre a porta trancada da sala do tesouro DESTE andar. "
       "Ela não serve nos outros andares: use antes de descer!" },
@@ -52,7 +52,7 @@ static const TextoDaDica DICAS[NUM_DICAS] = {
       "Pisar na lava queima! Sempre existe outro caminho em volta dela. No vulcão, os "
       "monstros de Fogo ficam mais fortes." },
     { "Fonte cristalina",
-      "Encoste na fonte para encher a vida e os PP. Ela só funciona uma vez: se estiver "
+      "Encoste na fonte para encher a vida. Ela só funciona uma vez: se estiver "
       "bem, deixe para depois." },
     { "Altar de sangue",
       "O altar oferece um pacto: -5 de vida máxima, para sempre, em troca de +2 de ataque. "
@@ -71,19 +71,21 @@ static const TextoDaDica DICAS[NUM_DICAS] = {
       "ou vender o que não usa mais. O estoque é limitado." },
     { "O último andar",
       "O Senhor das Profundezas espera aqui. Ele fica do seu nível (+1) e, com metade da vida, "
-      "fica furioso. Dele não dá para fugir: leve poções e use o golpe Escudo." },
-    { "Batalha",
-      "Escolha LUTAR e um golpe. Golpes gastam PP (descansar recupera). O elemento importa: "
-      "Fogo > Planta > Água > Fogo. O elemento do monstro só aparece quando a batalha começa." },
+      "fica furioso. Dele não dá para fugir: leve poções e role (Espaço) para sair das marcas vermelhas." },
+    { "Combate",
+      "O monstro marca no chão, em vermelho, onde o golpe dele vai cair: saia de baixo ou role "
+      "(Espaço). Cada golpe seu tem um formato e um alcance e volta depois de um tempo. O elemento "
+      "importa: Fogo > Planta > Água > Fogo. O do monstro aparece no primeiro golpe." },
     { "Escudo",
-      "O golpe Escudo age antes de todos e pode bloquear os ataques da rodada (com um escudo "
+      "O golpe Escudo ergue o escudo por 4 segundos: os ataques podem parar nele (com um escudo "
       "melhor, a chance é maior). Ótimo contra grupos e com a vida baixa." },
     { "Status",
-      "Veneno e queimadura tiram vida a cada rodada (queimado também bate mais fraco); sono e "
-      "gelo fazem perder a vez; a paralisia, às vezes; ofuscado erra mais. O Antídoto cura todos." },
+      "Veneno e queimadura tiram vida por alguns segundos (queimado bate mais fraco; a água apaga "
+      "o fogo); sono e gelo deixam parado; a paralisia deixa lento; ofuscado erra mais. Poções e o "
+      "Antídoto curam." },
     { "Modo furtivo",
       "Segure Shift enquanto anda (ou aperte F para ligar e desligar): os passos ficam lentos, "
-      "mas silenciosos. Chegando assim num monstro distraído, ele perde a 1ª rodada!" },
+      "mas silenciosos. Pegando assim um monstro distraído (ou dormindo), o golpe é crítico!" },
     { "Campeão!",
       "Esse monstro com aura dourada e coroa é um CAMPEÃO: mais forte e com mais vida, mas vale "
       "o dobro de experiência, o triplo de moedas e pode soltar um item bom." },
@@ -91,7 +93,7 @@ static const TextoDaDica DICAS[NUM_DICAS] = {
       "Se ele te vir, sopra a corneta e chama os monstros da sala dele e das salas vizinhas! "
       "Chegue furtivo e pegue ele antes. Se ele fugir, na próxima vez ele fica para lutar." },
     { "A sombra",
-      "Sombras só aparecem de perto (2 casas) ou na luz das tochas. Na batalha são difíceis de "
+      "Sombras só aparecem de perto (2 casas) ou na luz das tochas. Na luta são difíceis de "
       "acertar, mas têm pouca vida. Uma lanterna ajuda a vê-las antes." },
     { "Teia de aranha",
       "Quem pisa numa teia fica preso quase um segundo (e a aranha aproveita). Dá para desviar: "

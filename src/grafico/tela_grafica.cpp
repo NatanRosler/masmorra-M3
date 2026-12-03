@@ -26,6 +26,8 @@ float portaoDescendo = 1.0f;
 #include "tema.h"
 #include "icones_elementos.h"
 #include "golpes_visuais.h"
+#include "golpes_no_mapa.h"
+#include "combate.h"
 #include "efeitos.h"
 #include "opcoes.h"
 #include "bestiario.h"
@@ -658,7 +660,7 @@ void mensagensQueSomem(const Jogo& jogo) {
         double idade=agora-chegou[i];
         if(idade>DURA) break;
         float alfa=idade>DURA-SOME ? (float)((DURA-idade)/SOME) : 1.0f;
-        float y=Ui::ALTURA-48.0f-mostradas*30;
+        float y=Ui::ALTURA-48.0f-mostradas*30-150;   // v1.33: em cima da barra de golpes
         Color cor=corDaMensagem(jogo.tiposDoHistorico[i]); cor.a=(unsigned char)(255*alfa);
         textoQueCabe(jogo.historico[i],22,y+2,22,780,{0,0,0,(unsigned char)(200*alfa)});
         textoQueCabe(jogo.historico[i],20,y,22,780,cor);
@@ -952,8 +954,11 @@ void hud(const Jogo& jogo) {
         desenharSprite(imagemMonstro(m->tipo),24,yChip+6,2.9f);
         std::string nome=nomeDaEspecie(*m); nome[0]=(char)std::toupper((unsigned char)nome[0]);
         texto(nome+"  Nv "+std::to_string(m->nivel),78,yChip+7,18,m->campeao?OURO:TEXTO);
-        // v1.23: o elemento só aparece na batalha.
-        texto(m->campeao?"campeão: mais forte que o normal":"o elemento só se descobre na batalha",78,yChip+33,14,APAGADO);
+        // v1.33: o elemento aparece depois do primeiro golpe que ele leva.
+        if(enfrentadaNaPartida(jogo,m->tipo)) {
+            etiquetaDeElemento(m->elemento,78,yChip+31,11);
+            if(m->campeao) texto("campeão",160,yChip+33,14,OURO);
+        } else texto(m->campeao?"campeão: mais forte que o normal":"o elemento aparece no primeiro golpe",78,yChip+33,14,APAGADO);
     }
 
     // ---- Andar e moedas (canto superior direito) ----
@@ -1341,7 +1346,7 @@ void desenharAmbientes(const Jogo& jogo,const Andar& a,float origemX,float orige
     }
 }
 // Zoom do mapa: casas de 24, 36 ou 48 pixels (Opções e +/-; padrão 36).
-// Zoom do mapa (Opções, roda do mouse, + e -). Muda devagar, sem pular.
+// Zoom do mapa (Opções, Ctrl + roda do mouse, + e -). Muda devagar, sem pular.
 float zoomEscolhido() {
     switch(opcoes().zoomDoMapa) { case 0: return 1.0f; case 2: return 2.0f; }
     return 1.5f;
@@ -1528,6 +1533,451 @@ void desenharEnfeites(const Jogo& jogo,const Andar& a,int cx,int cy,int nx,int n
         }
     }
 }
+// ---------------------------------------------------------------------------
+// v1.33: O COMBATE DE AÇÃO NO MAPA (a lógica fica em combate.cpp)
+// Marcas vermelhas dos golpes dos monstros, as animações dos golpes, os
+// projéteis, os números que sobem, os efeitos de status, a mira do mouse e a
+// barra de golpes. Tudo em "pixels do mundo" (a casa x fica em x*TAM), dentro
+// do zoom da câmera, menos a barra de golpes.
+// ---------------------------------------------------------------------------
+// O mouse em casas do mapa (a casa (3, 5) tem o centro em (3.0, 5.0)).
+Vector2 mouseNoMapaAgora() {
+    Vector2 m=Ui::mouseVirtual();
+    float z=cameraZoom>0?cameraZoom:1;
+    return {(m.x/z+cameraX*TAM)/TAM-0.5f,(m.y/z+cameraY*TAM)/TAM-0.5f};
+}
+namespace CombateNaTela {
+struct Animacao { Combate::Evento ev; double inicio; };
+std::vector<Animacao> golpes, acertos;
+int eventoLido=0;
+uint32_t sementeLida=0;
+
+Vector2 P(float x,float y) { return {(x+0.5f)*TAM,(y+0.5f)*TAM}; }
+float angulo(float dx,float dy) { return std::atan2(dy,dx)*180.0f/PI; }
+
+// Uma área de golpe (leque, círculo, linha). preenchido de 0 a 1 enche a marca.
+void area(const Acao::Alcance& a,float ox,float oy,float dx,float dy,float cx,float cy,Color cor,
+          float fundo,float preenchido,bool contorno) {
+    Vector2 o=P(ox,oy);
+    float ang=angulo(dx,dy);
+    switch(a.area) {
+        case Acao::A_LEQUE: {
+            float r=a.alcance*TAM;
+            DrawCircleSector(o,r,ang-a.abertura,ang+a.abertura,28,Fade(cor,fundo));
+            if(preenchido>0) DrawCircleSector(o,r*preenchido,ang-a.abertura,ang+a.abertura,28,Fade(cor,fundo*2));
+            if(contorno) DrawCircleSectorLines(o,r,ang-a.abertura,ang+a.abertura,28,Fade(cor,0.85f));
+            break;
+        }
+        case Acao::A_CIRCULO: {
+            Vector2 c=P(cx,cy);
+            float r=std::max(a.raio,0.45f)*TAM;
+            DrawCircleV(c,r,Fade(cor,fundo));
+            if(preenchido>0) DrawCircleV(c,r*preenchido,Fade(cor,fundo*2));
+            if(contorno) { DrawCircleLinesV(c,r,Fade(cor,0.85f)); DrawCircleLinesV(c,r-1,Fade(cor,0.5f)); }
+            break;
+        }
+        case Acao::A_LINHA:
+        case Acao::A_PROJETIL: {
+            float len=a.alcance*TAM, larg=std::max(a.raio*2*TAM,6.0f);
+            Vector2 fim={o.x+dx*len,o.y+dy*len};
+            DrawLineEx(o,fim,larg,Fade(cor,fundo));
+            if(preenchido>0) DrawLineEx(o,{o.x+dx*len*preenchido,o.y+dy*len*preenchido},larg,Fade(cor,fundo*2));
+            if(contorno) {
+                float nx=-dy*larg/2, ny=dx*larg/2;
+                DrawLineEx({o.x+nx,o.y+ny},{fim.x+nx,fim.y+ny},1.2f,Fade(cor,0.8f));
+                DrawLineEx({o.x-nx,o.y-ny},{fim.x-nx,fim.y-ny},1.2f,Fade(cor,0.8f));
+            }
+            break;
+        }
+    }
+}
+
+// Os desenhos dos efeitos de status em cima de quem tem (centro em c, em pixels do mundo).
+void desenharStatus(const Combate::EfeitoDeStatus& e,Vector2 c,float t,int semente) {
+    switch(e.status) {
+        case QUEIMADO:
+            for(int k=0;k<3;k++) {
+                float fase=std::fmod(t*2.2f+k*0.33f,1.0f);
+                float x=c.x-6+k*6, y=c.y+4-fase*16;
+                Color cor=fase<0.5f?Color{255,200,80,(unsigned char)(230*(1-fase))}:Color{240,90,40,(unsigned char)(230*(1-fase))};
+                DrawTriangle({x,y-5},{x-3,y+2},{x+3,y+2},cor);
+            }
+            break;
+        case ENVENENADO:
+            for(int k=0;k<3;k++) {
+                float fase=std::fmod(t*1.3f+k*0.37f,1.0f);
+                DrawCircleV({c.x-7+k*7+std::sin(t*3+k)*1.5f,c.y+2-fase*15},1.6f+fase*1.4f,{170,90,220,(unsigned char)(220*(1-fase))});
+            }
+            break;
+        case ADORMECIDO:
+            for(int k=0;k<2;k++) {
+                float fase=std::fmod(t*0.7f+k*0.5f,1.0f);
+                textoCentro("z",c.x+5+fase*8,c.y-16-fase*12,9+fase*5,{200,215,255,(unsigned char)(255*(1-fase))});
+            }
+            break;
+        case PARALISADO: {
+            float fase=std::fmod(t*6,1.0f);
+            if(fase<0.6f || e.travado>0) {
+                Color cor={255,230,80,230};
+                float x=c.x-9+std::fmod(t*37,18.0f);
+                DrawLineEx({x,c.y-12},{x+3,c.y-6},1.6f,cor);
+                DrawLineEx({x+3,c.y-6},{x-1,c.y-4},1.6f,cor);
+                DrawLineEx({x-1,c.y-4},{x+2,c.y+2},1.6f,cor);
+            }
+            break;
+        }
+        case CONGELADO:
+            DrawRectangleRounded({c.x-11,c.y-11,22,22},0.3f,4,{150,215,255,110});
+            DrawRectangleRoundedLinesEx({c.x-11,c.y-11,22,22},0.3f,4,1.2f,{210,240,255,220});
+            DrawLineEx({c.x-6,c.y-8},{c.x-2,c.y-2},1.2f,{240,250,255,200});
+            break;
+        case OFUSCADO:
+            for(int k=0;k<3;k++) {
+                float a=t*2.5f+k*2.094f;
+                DrawPoly({c.x+std::cos(a)*9,c.y-12+std::sin(a)*2.5f},4,2.6f,45+t*90,{255,250,200,230});
+            }
+            break;
+        case ATORDOADO:
+            for(int k=0;k<3;k++) {
+                float a=t*5.5f+k*2.094f;
+                DrawPoly({c.x+std::cos(a)*8,c.y-12+std::sin(a)*3},4,3.0f,45,{255,226,90,255});
+            }
+            break;
+        case PRESO:
+            for(int k=-1;k<=1;k++) {
+                DrawLineEx({c.x-11,c.y+k*6.0f},{c.x+11,c.y+k*6.0f+2},1.0f,{230,230,230,170});
+                DrawLineEx({c.x+k*6.0f,c.y-11},{c.x+k*6.0f+2,c.y+11},1.0f,{230,230,230,170});
+            }
+            break;
+    }
+    if(semente) {
+        for(int k=0;k<2;k++) {
+            float a=t*1.8f+k*3.14f;
+            DrawEllipse((int)(c.x+std::cos(a)*10),(int)(c.y+6+std::sin(a)*3),3,1.6f,{110,200,90,230});
+        }
+    }
+    if(e.ataqueBaixo>0) DrawTriangle({c.x+10,c.y-14},{c.x+14,c.y-20},{c.x+6,c.y-20},{243,104,121,220});
+    if(e.defesaBaixa>0) DrawTriangle({c.x-10,c.y-14},{c.x-6,c.y-20},{c.x-14,c.y-20},{150,170,255,220});
+}
+
+const char* textoDoStatus(int codigo) {
+    switch(codigo) {
+        case ENVENENADO: return "ENVENENOU!"; case ADORMECIDO: return "DORMIU!"; case PARALISADO: return "PARALISOU!";
+        case QUEIMADO: return "QUEIMOU!"; case CONGELADO: return "CONGELOU!"; case OFUSCADO: return "OFUSCOU!";
+        case ATORDOADO: return "ATORDOOU!"; case PRESO: return "PRESO!";
+        case 100: return "ATAQUE -"; case 101: return "DEFESA -"; case 102: return "SEMENTE!";
+        case 103: return "ATAQUE +"; case 104: return "DEFESA +"; case 105: return "FOCO!";
+        case 106: return "DERRETEU!"; case 107: return "APAGOU!"; case 108: return "SE SOLTOU!"; case 109: return "ACORDOU!";
+    }
+    return "";
+}
+Color corDoStatus(int codigo) {
+    switch(codigo) {
+        case ENVENENADO: return {190,110,235,255}; case ADORMECIDO: return {200,215,255,255};
+        case PARALISADO: return {255,230,80,255}; case QUEIMADO: return {255,140,60,255};
+        case CONGELADO: return {150,215,255,255}; case OFUSCADO: return {255,250,200,255};
+        case ATORDOADO: return {255,226,90,255}; case PRESO: return {220,220,220,255};
+        case 102: return {120,210,100,255}; case 103: case 105: return OURO; case 104: return CIANO;
+    }
+    return APAGADO;
+}
+
+// Os textos que sobem do mesmo lugar ao mesmo tempo (dano, "QUEIMOU!",
+// "pouco eficaz"...) ficam um em cima do outro, sem se misturar.
+struct TextoRecente { float x, y; double quando; };
+std::vector<TextoRecente> textosRecentes;
+void flutuar(const std::string& s,float x,float y,Color cor,float tam,double dura=0.9) {
+    double agora=GetTime();
+    textosRecentes.erase(std::remove_if(textosRecentes.begin(),textosRecentes.end(),
+                         [&](const TextoRecente& t){ return agora-t.quando>0.45; }),textosRecentes.end());
+    int pilha=0;
+    for(const TextoRecente& t:textosRecentes) if(std::fabs(t.x-x)<20 && std::fabs(t.y-y)<40) pilha++;
+    textosRecentes.push_back({x,y,agora});
+    Efeitos::textoFlutuante(s,x,y-pilha*13.0f,cor,tam,Efeitos::CAMADA_MAPA,dura);
+}
+// Lê os eventos novos do combate: animações, números e partículas.
+void lerEventos(const Jogo& jogo) {
+    const Combate::Estado& e=Combate::estado();
+    double agora=GetTime();
+    if(sementeLida!=jogo.semente || eventoLido>e.ultimoEvento) {
+        sementeLida=jogo.semente; eventoLido=e.ultimoEvento; golpes.clear(); acertos.clear();
+    }
+    if(e.ultimoEvento-eventoLido>Combate::MAX_EVENTOS) eventoLido=e.ultimoEvento-Combate::MAX_EVENTOS;
+    const int MAPA=Efeitos::CAMADA_MAPA;
+    for(int id=eventoLido+1;id<=e.ultimoEvento;id++) {
+        const Combate::Evento& ev=e.eventos[id%Combate::MAX_EVENTOS];
+        if(ev.id!=id) continue;
+        Vector2 p=P(ev.x,ev.y);
+        switch(ev.tipo) {
+            case Combate::EV_GOLPE: golpes.push_back({ev,agora}); break;
+            case Combate::EV_DANO: {
+                if(ev.golpe>=0) acertos.push_back({ev,agora});
+                Color cor=ev.noHeroi?Color{255,95,95,255}:TEXTO;
+                float tam=ev.noHeroi?17:15;
+                if(ev.golpe<0) {   // fogo, veneno, semente
+                    int st=-ev.golpe;
+                    cor=st==QUEIMADO?Color{255,150,70,255}:st==ENVENENADO?Color{200,130,240,255}:Color{130,215,110,255};
+                    tam=12;
+                } else if(ev.efic==0) {
+                    flutuar("não afeta",p.x,p.y-22,{170,175,190,255},11);
+                    break;
+                } else if(ev.efic>2 && !ev.noHeroi) { cor={120,240,140,255}; tam=19; flutuar("SUPER EFICAZ!",p.x,p.y-22,cor,11,1.1); }
+                else if(ev.efic<2 && !ev.noHeroi) { cor={255,175,95,255}; flutuar("pouco eficaz",p.x,p.y-22,cor,10); }
+                if(ev.critico) { tam+=3; flutuar("CRÍTICO!",p.x,p.y-22,OURO,11,1.1); if(!ev.noHeroi) cor=OURO; }
+                flutuar(std::to_string(ev.valor),p.x,p.y-22,cor,tam);
+                if(ev.noHeroi && ev.golpe>=0) { Efeitos::tremer(ev.critico?6.0f:3.5f,0.18); Efeitos::piscar({200,30,40,255},0.12); }
+                break;
+            }
+            case Combate::EV_ERROU:
+                flutuar(ev.noHeroi?"esquivou!":"errou",p.x,p.y-22,ev.noHeroi?CIANO:Color{170,175,190,255},12);
+                break;
+            case Combate::EV_BLOQUEIO:
+                flutuar("bloqueou!",p.x,p.y-22,CIANO,13);
+                Efeitos::brilhoSubindo(p.x,p.y,{150,200,255,255},6,MAPA);
+                break;
+            case Combate::EV_CURA:
+                flutuar("+"+std::to_string(ev.valor),p.x,p.y-22,{110,235,130,255},15);
+                Efeitos::brilhoSubindo(p.x,p.y,{110,235,130,255},6,MAPA);
+                break;
+            case Combate::EV_NIVEL:
+                flutuar("NÍVEL "+std::to_string(ev.valor)+"!",p.x,p.y-40,OURO,18,1.6);
+                Efeitos::brilhoSubindo(p.x,p.y,OURO,18,MAPA);
+                break;
+            case Combate::EV_XP:
+                flutuar("+"+std::to_string(ev.valor)+" XP",p.x,p.y-22,{120,180,255,255},11,1.2);
+                break;
+            case Combate::EV_STATUS:
+                flutuar(textoDoStatus(ev.valor),p.x,p.y-22,corDoStatus(ev.valor),12,1.1);
+                break;
+            case Combate::EV_SURPRESA:
+                flutuar("SURPRESA!",p.x,p.y-22,OURO,13,1.1);
+                break;
+            case Combate::EV_FUMACA:
+                for(int k=0;k<40;k++) {
+                    float a=k*0.157f*3.7f, v=10+(k*13)%40;
+                    unsigned char cinza=(unsigned char)(140+(k*17)%70);
+                    Efeitos::criarParticula({p.x,p.y,std::cos(a)*v,std::sin(a)*v-6,-4,{cinza,cinza,(unsigned char)(cinza+10),200},
+                                            6.0f+(k%5),agora,1.6+(k%7)*0.15,Efeitos::BOLINHA,0,MAPA});
+                }
+                break;
+            case Combate::EV_ROLOU:
+                for(int k=0;k<8;k++)
+                    Efeitos::criarParticula({p.x,p.y+8,-ev.dx*(20+k*4)+(k-4)*5.0f,-ev.dy*(20+k*4)-6,30,{170,160,140,180},
+                                            2.5f,agora,0.4,Efeitos::BOLINHA,0,MAPA});
+                break;
+        }
+    }
+    eventoLido=e.ultimoEvento;
+}
+
+// As marcas vermelhas no chão: o golpe que o monstro vai soltar (enche até sair).
+void desenharMarcas(const Jogo& jogo) {
+    const Combate::Estado& e=Combate::estado();
+    const Andar& a=andarAtual(jogo);
+    float t=(float)GetTime();
+    for(int i=0;i<a.numMonstros;i++) {
+        const Combate::MonstroEmCombate& mc=e.monstros[i];
+        if(!a.monstros[i].vivo || mc.preparando<=0 || mc.golpeAtual<0) continue;
+        if(Combate::golpeEmSiMesmo(mc.golpeAtual)) continue;
+        Acao::Alcance ar=Acao::alcanceDoGolpe(mc.golpeAtual);
+        float cx=mc.alvoX, cy=mc.alvoY;
+        if(ar.area==Acao::A_CIRCULO) ar.distancia=0;
+        else { cx=mc.ax; cy=mc.ay; }
+        if(ar.area==Acao::A_LINHA)
+            ar.alcance=std::min(ar.alcance,Acao::distanciaAteParede(a.mapa,mc.ax,mc.ay,mc.adx,mc.ady,8)+0.3f);
+        if(ar.area==Acao::A_PROJETIL) ar.alcance=std::min(ar.alcance,6.0f);
+        float cheio=1.0f-mc.preparando/std::max(0.01f,mc.avisoTotal);
+        float pulso=0.75f+0.25f*std::sin(t*18);
+        Color cor={235,50,50,255};
+        area(ar,mc.ax,mc.ay,mc.adx,mc.ady,cx,cy,cor,0.16f*pulso,cheio,true);
+    }
+}
+
+// As animações dos golpes (de todo mundo), os estouros e os projéteis.
+void desenharAnimacoes(const Jogo& jogo) {
+    double agora=GetTime();
+    for(size_t k=0;k<golpes.size();) {
+        const Combate::Evento& ev=golpes[k].ev;
+        float t=(float)(agora-golpes[k].inicio);
+        if(t>GolpesNoMapa::duracao(ev.golpe)) { golpes.erase(golpes.begin()+k); continue; }
+        Acao::Alcance ar=Acao::alcanceDoGolpe(ev.golpe);
+        // Nos primeiros instantes, a área do golpe bem clarinha (dá para aprender o alcance jogando).
+        if(!Combate::golpeEmSiMesmo(ev.golpe) && ar.area!=Acao::A_PROJETIL && t<0.22f) {
+            Color cor=corDoElemento(GOLPES[ev.golpe].elemento);
+            Acao::Alcance desenho=ar;
+            float cx=ev.x, cy=ev.y;
+            if(ar.area==Acao::A_CIRCULO) { desenho.distancia=0; cx=ev.tx; cy=ev.ty; }
+            if(ar.area==Acao::A_LINHA) desenho.alcance=std::hypot(ev.tx-ev.x,ev.ty-ev.y);
+            area(desenho,ev.x,ev.y,ev.dx,ev.dy,cx,cy,cor,0.22f*(1-t/0.22f),0,false);
+        }
+        GolpesNoMapa::desenharGolpe(ev.golpe,P(ev.x,ev.y),ev.dx,ev.dy,P(ev.tx,ev.ty),(float)TAM,t);
+        k++;
+    }
+    for(size_t k=0;k<acertos.size();) {
+        const Combate::Evento& ev=acertos[k].ev;
+        float t=(float)(agora-acertos[k].inicio);
+        if(t>0.5f) { acertos.erase(acertos.begin()+k); continue; }
+        GolpesNoMapa::desenharImpacto(ev.golpe,P(ev.x,ev.y),(float)TAM,t);
+        if(GOLPES[ev.golpe].efeito==DRENAR && !ev.noHeroi)
+            GolpesNoMapa::desenharDreno(P(ev.x,ev.y),P(jogadorSuave.x,jogadorSuave.y),t);
+        k++;
+    }
+    for(const Combate::Projetil& p:Combate::estado().tiros)
+        if(p.ativo) GolpesNoMapa::desenharProjetil(p.golpe,P(p.x,p.y),p.dx,p.dy,(float)TAM);
+    (void)jogo;
+}
+
+// Vida e status em cima do monstro (só quando está lutando ou machucado).
+void enfeitesDoMonstro(const Jogo& jogo,int i,float px,float py) {
+    const Monstro& m=andarAtual(jogo).monstros[i];
+    const Combate::MonstroEmCombate& mc=Combate::estado().monstros[i];
+    float t=(float)GetTime();
+    Vector2 c={px+12,py+12};
+    if(mc.levouDano>0) DrawCircleV(c,13,{255,255,255,(unsigned char)(170*mc.levouDano/0.25f)});
+    desenharStatus(mc.efeito,c,t+i,mc.efeito.semente>0);
+    int maximo=vidaMaximaDoMonstro(m);
+    if(m.vida<maximo || m.estado==CACANDO) {
+        float w=22, x=px+1, y=py-6;
+        float f=std::clamp((float)m.vida/std::max(1,maximo),0.0f,1.0f);
+        DrawRectangleRec({x-1,y-1,w+2,5},{10,12,20,200});
+        Color cor=f>0.5f?Color{110,220,110,255}:f>0.25f?Color{240,200,70,255}:Color{240,80,80,255};
+        if(tipoDe(m).especial&(CHEFE|MINI_CHEFE)) cor={235,90,200,255};
+        DrawRectangleRec({x,y,w*f,3},cor);
+    }
+}
+
+// Escudo erguido, força, foco, invencível, status... em volta do herói.
+void enfeitesDoHeroi(const Jogo& jogo,float hx,float hy) {
+    const Combate::Heroi& h=Combate::estado().heroi;
+    float t=(float)GetTime();
+    Vector2 c={hx+12,hy+12};
+    // Para onde ele mira: uma setinha na beira do corpo.
+    float a=std::atan2(h.mirY,h.mirX);
+    Vector2 ponta={c.x+std::cos(a)*17,c.y+std::sin(a)*17};
+    Vector2 e1={c.x+std::cos(a+0.45f)*12,c.y+std::sin(a+0.45f)*12};
+    Vector2 e2={c.x+std::cos(a-0.45f)*12,c.y+std::sin(a-0.45f)*12};
+    DrawTriangle(ponta,e2,e1,{255,235,170,170});
+    if(h.escudoErguido>0) { DrawCircleV(c,15,{120,180,255,50}); DrawCircleLinesV(c,15,{150,200,255,200}); }
+    if(h.efeito.resistente>0) DrawPolyLinesEx(c,6,15,t*30,1.5f,{190,170,140,200});
+    if(h.efeito.forte>0) DrawRing(c,13,15,0,360,24,{255,110,60,(unsigned char)(120+60*std::sin(t*8))});
+    if(h.focado) DrawRing(c,16,17.5f,t*200,t*200+270,24,{255,220,90,220});
+    if(h.levouDano>0) DrawCircleV(c,13,{255,60,60,(unsigned char)(150*h.levouDano/0.3f)});
+    desenharStatus(h.efeito,c,t,h.efeito.semente>0);
+    (void)jogo;
+}
+
+// A mira: a área do golpe escolhido, bem clarinha, para onde o mouse aponta.
+void desenharMira(const Jogo& jogo,Vector2 mouse) {
+    const Combate::Heroi& h=Combate::estado().heroi;
+    const Jogador& j=jogo.jogador;
+    if(h.selecionado>=j.numGolpes || jogo.descansando) return;
+    int golpe=j.golpes[h.selecionado];
+    Combate::Mira mi=Combate::mirarGolpe(jogo,golpe,mouse.x,mouse.y);
+    bool pronto=Combate::golpePronto(jogo,h.selecionado);
+    Color cor=pronto?corDoElemento(GOLPES[golpe].elemento):Color{150,150,160,255};
+    if(mi.emSi) { DrawCircleLinesV(P(h.x,h.y),TAM*0.75f,Fade(cor,0.5f)); return; }
+    Acao::Alcance ar=mi.area;
+    float cx=mi.ox, cy=mi.oy;
+    if(ar.area==Acao::A_CIRCULO) { ar.distancia=0; cx=mi.tx; cy=mi.ty; }
+    if(ar.area==Acao::A_PROJETIL) ar.alcance=std::min(ar.alcance,Acao::distanciaAteParede(andarAtual(jogo).mapa,mi.ox,mi.oy,mi.dx,mi.dy,ar.alcance));
+    area(ar,mi.ox,mi.oy,mi.dx,mi.dy,cx,cy,cor,pronto?0.09f:0.05f,0,true);
+}
+
+// Barra de golpes (canto de baixo, à esquerda): os 4 golpes (1 a 4, o
+// escolhido brilha), o rolamento (Espaço) e as poções (Q).
+void barraDeGolpes(const Jogo& jogo) {
+    const Combate::Heroi& h=Combate::estado().heroi;
+    const Jogador& j=jogo.jogador;
+    const float W=128,H=78,GAP=8,WP=82;
+    float x0=16, y0=Ui::ALTURA-16-H;
+    float t=(float)GetTime();
+    for(int s=0;s<MAX_GOLPES;s++) {
+        bool escolhido=s==h.selecionado && s<j.numGolpes;
+        Rectangle r={x0+s*(W+GAP),y0-(escolhido?6.0f:0.0f),W,H};
+        Color borda={60,78,105,230};
+        if(s<j.numGolpes) borda=multiplicar(corDoElemento(GOLPES[j.golpes[s]].elemento),0.7f);
+        if(escolhido) {
+            DrawRectangleRounded({r.x-5,r.y-5,r.width+10,r.height+10},0.25f,8,{250,190,91,(unsigned char)(40+25*std::sin(t*4))});
+            borda=OURO;
+        }
+        DrawRectangleRounded(r,0.18f,8,{12,17,30,230});
+        DrawRectangleRoundedLinesEx(r,0.18f,8,escolhido?2.6f:1.4f,borda);
+        textoCentro(std::to_string(s+1),r.x+12,r.y+4,15,escolhido?OURO:APAGADO);
+        registrarAtalho(r,'1'+s);
+        if(s>=j.numGolpes) { textoCentro("vazio",r.x+W/2,r.y+H/2-8,14,{90,105,125,255}); continue; }
+        const Golpe& g=GOLPES[j.golpes[s]];
+        iconeDoElemento(g.elemento,r.x+8,r.y+24,2.6f);
+        textoQueCabe(g.nome,r.x+28,r.y+5,16,W-34,escolhido?TEXTO:Color{210,218,228,255});
+        std::string linha2=g.poder>0?"poder "+std::to_string(g.poder):"efeito";
+        texto(linha2,r.x+38,r.y+28,13,APAGADO);
+        // A chance do efeito do golpe (ou o que ele faz, nos de status).
+        std::string efeito;
+        static const char* VERBO[]={"","envenena","adormece","paralisa","","","","","","",
+                                    "queima","congela","ofusca","atordoa","prende"};
+        if(g.efeito>=ENVENENAR && g.efeito<=PRENDER && VERBO[g.efeito][0]) {
+            efeito=VERBO[g.efeito];
+            if(g.poder>0) efeito+=" "+std::to_string(g.chanceDoEfeito)+"%";
+        } else if(g.efeito==DRENAR) efeito="drena vida";
+        else if(g.efeito==DOIS_GOLPES) efeito="2 golpes";
+        else if(g.efeito==TRES_GOLPES) efeito="3 golpes";
+        else if(g.efeito==CURAR) efeito="cura "+std::to_string(std::max(20,g.chanceDoEfeito))+"%";
+        else if(g.efeito==SANGUESSUGA) efeito="semente";
+        else if(g.efeito==SOBE_ATAQUE) efeito="+ataque";
+        else if(g.efeito==SOBE_DEFESA) efeito=j.golpes[s]==G_ESCUDO?"escudo 4s":"+defesa";
+        else if(g.efeito==BAIXA_ATAQUE) efeito="-ataque";
+        else if(g.efeito==BAIXA_DEFESA) efeito=g.poder>0?"-defesa "+std::to_string(g.chanceDoEfeito)+"%":"-defesa";
+        else if(g.efeito==FOCO) efeito="crítico certo";
+        if(!efeito.empty()) textoQueCabe(efeito,r.x+38,r.y+46,13,W-44,{190,160,240,255});
+        // Recarga: a parte escura desce até o golpe voltar.
+        float total=h.recargaTotal[s];
+        float f=total>0?std::clamp(h.recarga[s]/total,0.0f,1.0f):0;
+        if(f>0) {
+            DrawRectangleRounded({r.x+2,r.y+2+(r.height-4)*(1-f),r.width-4,(r.height-4)*f},0.15f,6,{0,0,0,150});
+            textoCentro(TextFormat("%.1f",h.recarga[s]),r.x+W-22,r.y+H-24,15,TEXTO);
+        }
+    }
+    // Rolar.
+    Rectangle r={x0+4*(W+GAP),y0,WP,H};
+    DrawRectangleRounded(r,0.18f,8,{12,17,30,230});
+    DrawRectangleRoundedLinesEx(r,0.18f,8,1.4f,{60,78,105,230});
+    textoCentro("ESPAÇO",r.x+WP/2,r.y+8,12,APAGADO);
+    textoCentro("Rolar",r.x+WP/2,r.y+30,18,TEXTO);
+    float f=std::clamp(h.rolarCd/Combate::ROLAR_RECARGA,0.0f,1.0f);
+    if(f>0) DrawRectangleRounded({r.x+2,r.y+2+(r.height-4)*(1-f),r.width-4,(r.height-4)*f},0.15f,6,{0,0,0,150});
+    registrarAtalho(r,' ');
+    // Poções.
+    r={x0+4*(W+GAP)+WP+GAP,y0,WP,H};
+    int pocoes=j.mochila[I_POCAO_DE_VIDA]+j.mochila[I_POCAO_GRANDE];
+    DrawRectangleRounded(r,0.18f,8,{12,17,30,230});
+    DrawRectangleRoundedLinesEx(r,0.18f,8,1.4f,pocoes>0?Color{150,60,70,230}:Color{60,78,105,230});
+    textoCentro("Q",r.x+12,r.y+4,15,APAGADO);
+    desenharSprite(*ARTE_DOS_ITENS[I_POCAO_DE_VIDA],r.x+WP/2-16,r.y+12,2.0f,pocoes>0?1.0f:0.4f);
+    textoCentro("x"+std::to_string(pocoes),r.x+WP/2,r.y+H-24,16,pocoes>0?TEXTO:APAGADO);
+    registrarAtalho(r,'q');
+    // O status do herói, em cima da barra.
+    const Combate::EfeitoDeStatus& e=h.efeito;
+    float xs=x0;
+    auto chip=[&](const std::string& s,Color cor,float resta) {
+        float w=larguraDoTexto(s,14)+18+(resta>0?34:0);
+        Rectangle c={xs,y0-38,w,26};
+        DrawRectangleRounded(c,0.5f,6,{12,17,30,220});
+        DrawRectangleRoundedLinesEx(c,0.5f,6,1.4f,cor);
+        texto(s,c.x+9,c.y+5,14,cor);
+        if(resta>0) texto(TextFormat("%.0fs",std::ceil(resta)),c.x+w-32,c.y+5,14,APAGADO);
+        xs+=w+6;
+    };
+    if(e.status!=SEM_STATUS) chip(Combate::nomeDoStatus(e.status),corDoStatus(e.status),e.tempo);
+    if(e.semente>0) chip("semente",corDoStatus(102),e.semente);
+    if(e.ataqueBaixo>0) chip("ataque -",PERIGO,e.ataqueBaixo);
+    if(e.defesaBaixa>0) chip("defesa -",PERIGO,e.defesaBaixa);
+    if(e.forte>0) chip("ataque +",OURO,e.forte);
+    if(e.resistente>0) chip("defesa +",CIANO,e.resistente);
+    if(h.escudoErguido>0) chip("escudo erguido",CIANO,h.escudoErguido);
+    if(h.focado) chip("foco: crítico",OURO,0);
+    if(Combate::estado().fumaca>0) chip("escondido na fumaça",APAGADO,Combate::estado().fumaca);
+}
+}  // namespace CombateNaTela
+
 void mapa(const Jogo& jogo) {
     atualizarPosicoesSuaves(jogo);
     const Andar& a=andarAtual(jogo);
@@ -1549,6 +1999,11 @@ void mapa(const Jogo& jogo) {
     for(int iy=0;iy<=ny;iy++)for(int ix=0;ix<=nx;ix++)
         tileObjetos(jogo,a,cx+ix,cy+iy,(cx+ix)*TAM,(cy+iy)*TAM);
     desenharEnfeites(jogo,a,cx,cy,nx,ny);   // v1.24: salas dos chefes
+    // v1.33: o combate de ação: as marcas vermelhas dos monstros e a mira.
+    CombateNaTela::lerEventos(jogo);
+    CombateNaTela::desenharMarcas(jogo);
+    bool mostrarMira=!cameraDaCena && !telaPorCima && !esconderCartoes && !jogo.morto && !jogo.venceu;
+    if(mostrarMira) CombateNaTela::desenharMira(jogo,mouseNoMapaAgora());
     // Placa "LOJA" em cima da porta da lojinha.
     if(a.loja.existe && a.descoberto[a.loja.portaY][a.loja.portaX]) {
         float px=(float)a.loja.portaX*TAM, py=(float)a.loja.portaY*TAM;
@@ -1584,15 +2039,22 @@ void mapa(const Jogo& jogo) {
             continue;
         }
         desenharMonstroNoMapa(jogo,m,px,py);
+        CombateNaTela::enfeitesDoMonstro(jogo,i,px,py);   // v1.33: vida e status
     }
     float hx=jogadorSuave.x*TAM, hy=jogadorSuave.y*TAM;
+    // v1.33: rolando, o herói fica meio transparente; depois de desmaiar, pisca.
+    const Combate::Heroi& heroiEmCombate=Combate::estado().heroi;
+    float alfaDoHeroi=heroiEmCombate.rolando>0?0.55f:1.0f;
+    if(heroiEmCombate.invencivel>0 && std::fmod(GetTime(),0.2)<0.1) alfaDoHeroi=0.35f;
     if(jogo.furtivo) {
         // Furtivo: o herói fica escuro e meio transparente, sem o brilho da tocha.
-        desenharSprite(HEROI,hx+2,hy+1,1.25f,0.55f,0.7f);
+        desenharSprite(HEROI,hx+2,hy+1,1.25f,0.55f,0.7f*alfaDoHeroi);
     } else {
         DrawCircle((int)hx+12,(int)hy+12,12,{220,205,141,55});
-        desenharSprite(HEROI,hx+2,hy+1,1.25f,1.0f);
+        desenharSprite(HEROI,hx+2,hy+1,1.25f,1.0f,alfaDoHeroi);
     }
+    if(!cameraDaCena) CombateNaTela::enfeitesDoHeroi(jogo,hx,hy);
+    CombateNaTela::desenharAnimacoes(jogo);   // v1.33: golpes, estouros e projéteis
     particulasDoAmbiente(jogo,a,cx,cy,nx,ny);
     // Efeitos do mapa (lascas, espinhos, números) acompanham a câmera.
     Efeitos::desenharParticulas(Efeitos::CAMADA_MAPA,0,0);
@@ -1614,6 +2076,16 @@ void mapa(const Jogo& jogo) {
     tituloDoTema();
     faixaDeDestaque(jogo);
     hud(jogo);
+    // v1.33: a barra de golpes e o alvo do mouse.
+    if(!jogo.morto && !jogo.venceu) CombateNaTela::barraDeGolpes(jogo);
+    if(mostrarMira && !IsKeyDown(KEY_TAB)) {
+        Vector2 m=Ui::mouseVirtual();
+        DrawCircleLinesV(m,9,{255,235,170,200});
+        DrawLineEx({m.x-14,m.y},{m.x-5,m.y},1.5f,{255,235,170,200});
+        DrawLineEx({m.x+5,m.y},{m.x+14,m.y},1.5f,{255,235,170,200});
+        DrawLineEx({m.x,m.y-14},{m.x,m.y-5},1.5f,{255,235,170,200});
+        DrawLineEx({m.x,m.y+5},{m.x,m.y+14},1.5f,{255,235,170,200});
+    }
 }
 void overlayBasico(const std::string& tituloModal) {
     DrawRectangle(0,0,Ui::LARGURA,Ui::ALTURA,{0,0,0,177});
@@ -2135,10 +2607,12 @@ void definirPosicaoLivre(float x,float y,int andar) {
 void desenharJogo(const Jogo& jogo) {
     ultimoJogo=&jogo;
     sonsDoMapa(jogo);
-    // Roda do mouse: zoom do mapa (as teclas + e - chegam pelo jogo.cpp).
+    // Ctrl + roda do mouse: zoom do mapa (as teclas + e - chegam pelo jogo.cpp).
+    // v1.33: a roda sozinha troca o golpe escolhido (main.cpp).
     float roda=GetMouseWheelMove();
-    if(roda>0.1f) mudarZoomDoMapa(+1);
-    if(roda<-0.1f) mudarZoomDoMapa(-1);
+    bool ctrl=IsKeyDown(KEY_LEFT_CONTROL)||IsKeyDown(KEY_RIGHT_CONTROL);
+    if(ctrl && roda>0.1f) mudarZoomDoMapa(+1);
+    if(ctrl && roda<-0.1f) mudarZoomDoMapa(-1);
     Efeitos::trocarDeTela(TELA_MAPA);
     definirRedesenho([&jogo]{ desenharJogo(jogo); });
     Ui::iniciarQuadro();mapa(jogo);Ui::terminarQuadro();
@@ -2441,19 +2915,20 @@ void desenharAjuda(const Jogo& jogo) {
     Ui::iniciarQuadro();mapa(jogo);overlayBasico("COMANDOS DO MASMORRA");
     const std::vector<std::string> linhas={
         "Setas ou WASD: andar     Diagonais: Home, PgUp, End, PgDn (ou o teclado numérico)",
-        "Encoste nos monstros para começar a batalha",
+        "Mouse: mirar   Botão esquerdo: usar o golpe (segure)   1 a 4 ou roda do mouse: trocar o golpe",
+        "Espaço: rolar (desvia dos golpes)   Q: beber poção   Marcas vermelhas: o golpe do monstro",
         "I: mochila      C: ficha (distribuir pontos)      J: diário      E: bestiário",
         "Z: descansar e recuperar vida      M: mensagens",
-        "Tab: mapa inteiro e detalhes (segurado, ou um toque para fixar)   Roda do mouse, + e -: zoom",
+        "Tab: mapa inteiro e detalhes (segurado, ou um toque para fixar)   + e - (ou Ctrl + roda): zoom",
         "Shift (segurado) ou F: modo furtivo (lento, silencioso, ataque surpresa)",
         "Caixas: empurre contra um monstro para atordoá-lo; podem ter itens",
         "Espinhos vermelhos: armadilha! Empurre uma caixa em cima",
         "Pessoas com '!': ande até elas para conversar",
         "O chefe final espera no "+std::to_string(NUM_ANDARES)+"o andar. Dele não dá para fugir",
         "Andares 3, 6, 9 e 12: um mini-chefe lacra a escada até cair (dele também não dá para fugir)",
-        "O elemento de cada monstro só aparece quando a batalha começa",
+        "O elemento de cada monstro aparece no primeiro golpe",
         "Semente desta partida: "+std::to_string(jogo.semente)};
-    for(size_t i=0;i<linhas.size();i++)texto(linhas[i],263,232+i*37,21,i%2?TEXTO:CIANO);
+    for(size_t i=0;i<linhas.size();i++)texto(linhas[i],263,232+i*33,20,i%2?TEXTO:CIANO);
     texto("Aperte qualquer tecla para retornar",263,700,20,OURO);Ui::terminarQuadro();
 }
 void desenharHistorico(const Jogo& jogo) {
@@ -3281,13 +3756,13 @@ int escolherNaMochila(const Jogo& jogo, const std::vector<int>& tipos, int& curs
 namespace Esquecer {
 const Rectangle PAINEL={290,110,860,660};
 Rectangle linha(int i) { return {PAINEL.x+40,PAINEL.y+322+i*48.0f,PAINEL.width-80,42}; }
-void desenhar(const Jogo& jogo,int golpeNovo,int cursor) {
+void desenhar(const Jogo& jogo,int golpeNovo,int cursor,bool doNivel) {
     const Jogador& j=jogo.jogador;
     DrawRectangle(0,0,Ui::LARGURA,Ui::ALTURA,{0,0,0,150});
     painel(PAINEL,{26,35,56,255},OURO);
     float x=PAINEL.x+40;
     texto("APRENDER UM GOLPE",x,PAINEL.y+28,30,OURO);
-    texto("pergaminho",x+larguraDoTexto("APRENDER UM GOLPE",30)+14,PAINEL.y+41,15,APAGADO);
+    texto(doNivel?"nível "+std::to_string(j.nivel):"pergaminho",x+larguraDoTexto("APRENDER UM GOLPE",30)+14,PAINEL.y+41,15,APAGADO);
     // O golpe novo, num cartão.
     Rectangle c={x,PAINEL.y+80,PAINEL.width-80,160};
     DrawRectangleRounded(c,0.08f,8,{20,28,46,255});
@@ -3297,19 +3772,19 @@ void desenhar(const Jogo& jogo,int golpeNovo,int cursor) {
     texto("Você já sabe 4 golpes. Qual vai esquecer?",x,PAINEL.y+278,21,TEXTO);
     for(int i=0;i<=j.numGolpes;i++) {
         if(i<j.numGolpes) linhaDoGolpe(nullptr,GOLPES[j.golpes[i]],j.pp[i],linha(i),cursor==i,-1,cursor);
-        else faixaBotao("Não aprender (guardar o pergaminho)",linha(i),cursor==i,-1,cursor,19);
+        else faixaBotao(doNivel?"Não aprender":"Não aprender (guardar o pergaminho)",linha(i),cursor==i,-1,cursor,19);
     }
     texto("Setas e Enter: escolher   |   Esc: não aprender",x,PAINEL.y+PAINEL.height-44,17,CIANO);
 }
 }
-int escolherGolpeParaEsquecer(const Jogo& jogo,int golpeNovo) {
+int escolherGolpeParaEsquecer(const Jogo& jogo,int golpeNovo,bool doNivel) {
     telaPorCima=true;
     tocarSom(SOM_MENU);
     const Jogador& j=jogo.jogador;
     int total=j.numGolpes+1, cursor=0, escolha=-1;
     auto clicou=[](Rectangle r){ return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouseVirtual(),r); };
     while(!WindowShouldClose()) {
-        Ui::iniciarQuadro(); mapa(jogo); Esquecer::desenhar(jogo,golpeNovo,cursor); Ui::terminarQuadro();
+        Ui::iniciarQuadro(); mapa(jogo); Esquecer::desenhar(jogo,golpeNovo,cursor,doNivel); Ui::terminarQuadro();
         while(GetCharPressed()!=0) {}
         int antes=cursor;
         if(IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE)) break;
@@ -4592,3 +5067,6 @@ void mostrarFinal(const Jogo& jogo,const std::vector<std::string>& linhas) {
     contarHistoria(emParagrafos(linhas),[&](int p,double t,bool& marca){ cenaDoFinal(jogo,p,t,marca); },
                    "Esc: pular o final");
 }
+
+// v1.33: para o main.cpp (mira do mouse).
+Vector2 mouseNoMapa() { return mouseNoMapaAgora(); }
