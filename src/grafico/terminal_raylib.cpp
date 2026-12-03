@@ -8,6 +8,7 @@
 #include "salvar.h"
 #include "rede_multi.h"
 #include "raylib.h"
+#include "controles_mapa.h"
 #include <functional>
 #include <chrono>
 #include <cstdlib>
@@ -138,6 +139,33 @@ static int teclaDoFrame() {
     if(!modoTexto && (ch=='w'||ch=='a'||ch=='s'||ch=='d'||ch=='W'||ch=='A'||ch=='S'||ch=='D')) return TECLA_NENHUMA;
     if(ch>=32 && ch<=126) return ch;
     return TECLA_NENHUMA;
+}
+// O mapa lê teclas físicas, não a fila de caracteres (que pode ter um W
+// na frente de Q/I, ou devolver letras maiúsculas por Shift/Caps Lock).
+// Menus e criação de nome continuam usando a leitura de texto original.
+int lerComandoDoMapa() {
+    if (WindowShouldClose()) return teclaDoFrame();
+    int texto = TECLA_NENHUMA;
+    for (int ch; (ch = GetCharPressed()) != 0; )
+        if (ch == '?') texto = ch;   // depende do layout do teclado
+    std::vector<int> pressionadas;
+    for (int k; (k = GetKeyPressed()) != 0; ) pressionadas.push_back(k);
+    if (!IsWindowFocused()) return TECLA_NENHUMA;
+    int comando = ControlesMapa::comando([&](int k) {
+        if (IsKeyPressed(k)) return true;
+        for (int p : pressionadas) if (p == k) return true;
+        return false;
+    });
+    if (comando == TECLA_ESC) return comando;
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        Vector2 p = Ui::mouseVirtual();
+        for (const auto& a : atalhos) if (CheckCollisionPointRec(p,a.r)) {
+            // Não redesenhar aqui: EndDrawing apagaria eventos deste quadro.
+            Efeitos::marcarClique(a.r);
+            return a.tecla;
+        }
+    }
+    return comando != TECLA_NENHUMA ? comando : texto;
 }
 int lerTeclaComEspera(int esperaMs) {
     long long inicio=relogioMs();
