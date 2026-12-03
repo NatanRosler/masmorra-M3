@@ -62,7 +62,7 @@ struct TipoItem {
     // Efeitos (cada item usa só os campos da sua categoria; os outros ficam 0).
     int curaPorcento;        // POCAO: quanto da vida máxima cura (100 = tudo)
     bool curaStatus;         // POCAO (Antídoto): tira o status (veneno, fogo, paralisia...)
-    bool recarregaGolpes;    // POCAO (Éter): todos os golpes ficam prontos na hora
+    bool recarregaGolpes;    // POCAO (Éter): golpes prontos, recarga em dobro e escudo por 10 s
     int bonusAtaque;         // ARMA ou CRISTAL
     int bonusDefesa;         // ESCUDO ou CRISTAL
     int bonusVelocidade;     // CRISTAL (negativo num escudo pesado)
@@ -147,6 +147,9 @@ void revelarOAndar(Jogo& jogo);
 
 // Usa um item da mochila (beber, equipar, ler...). Devolve true se usou.
 bool usarItem(Jogo& jogo, int tipo);
+// v1.36 (multiplayer): a escolha da tecla G para um golpe novo que estava
+// esperando ("lugar" = o golpe esquecido; -1 = não aprende).
+void resolverGolpeNovo(Jogo& jogo, int golpe, int lugar);
 
 // Frase curta sobre o item: "uma Poção de Vida".
 std::string nomeComArtigo(int tipo);

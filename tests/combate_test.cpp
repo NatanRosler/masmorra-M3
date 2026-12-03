@@ -380,6 +380,30 @@ int main() {
         assert(Combate::estado().heroi.invencivel > 0);
     }
     std::cout << "OK (v1.35): desmaio na lava abre o portão do chefe\n";
+
+    // 20. Éter (v1.36): golpes prontos, recarga em dobro e 40% menos dano por 10 s.
+    {
+        iniciarJogo(jogo, 777);
+        jogo.modoAutomatico = true;
+        Combate::reiniciar(jogo);
+        Jogador& j = jogo.jogador;
+        Combate::Estado& e = const_cast<Combate::Estado&>(Combate::estado());
+        e.heroi.recarga[0] = e.heroi.recargaTotal[0] = 2.0f;
+        j.mochila[I_ETER] = 1;
+        assert(usarItem(jogo, I_ETER));
+        assert(j.mochila[I_ETER] == 0 && e.heroi.recarga[0] == 0 && e.heroi.eter == Combate::DURACAO_DO_ETER);
+        // A recarga corre em dobro.
+        e.heroi.recarga[0] = 1.0f;
+        Combate::atualizar(jogo, 100);
+        assert(std::fabs(e.heroi.recarga[0] - 0.8f) < 0.01f);
+        // Depois de 10 s acaba e volta ao normal.
+        for (int k = 0; k < 100; k++) Combate::atualizar(jogo, 100);
+        assert(e.heroi.eter == 0);
+        e.heroi.recarga[0] = 1.0f;
+        Combate::atualizar(jogo, 100);
+        assert(std::fabs(e.heroi.recarga[0] - 0.9f) < 0.01f);
+    }
+    std::cout << "OK (v1.36): Éter com recarga em dobro por 10 s\n";
     std::cout << "OK (v1.35): salvar e continuar sem os PP\n";
     std::cout << "OK (v1.34, chefes): o Rei anda na sala e chama guarda, portão fechado, fúria do chefe, casca do Golem, esqueletos do Necromante\n";
     std::cout << "OK (v1.33): combate de ação no solo (golpes, recarga, surpresa, monstros, esquiva, "

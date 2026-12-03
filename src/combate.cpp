@@ -15,11 +15,20 @@
 #include "loja.h"
 #include "dicas.h"
 #include "tema.h"
+#include "multi.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
 
 namespace Combate {
+
+const char* const FALAS_DOS_CHEFES[NUM_FALAS_DOS_CHEFES] = {
+    "Você... me FERIU? Agora você vai conhecer as profundezas!",
+    "Mais guardas! AGORA!",
+    "GRRR... a casca... PARTIU!",
+    "Desçam, meus filhos!",
+    "Levante-se, servo!",
+};
 
 namespace {
 
@@ -38,6 +47,7 @@ float sorteio(Jogo& jogo) { return sortear(jogo.sorte, 0, 9999) / 10000.0f; }
 
 void emitir(Evento ev) {
     ev.id = ++E.ultimoEvento;
+    ev.heroi = Multi::ativo();
     E.eventos[ev.id % MAX_EVENTOS] = ev;
 }
 
@@ -165,7 +175,7 @@ Monstro& monstro(Jogo& jogo, int i) { return andarAtual(jogo).monstros[i]; }
 
 // Códigos de EV_STATUS que não são um Status: os textos que sobem.
 enum { ST_ATAQUE_BAIXO = 100, ST_DEFESA_BAIXA, ST_SEMENTE, ST_ATAQUE_ALTO, ST_DEFESA_ALTA, ST_FOCO,
-       ST_DEGELO, ST_APAGOU, ST_SOLTOU, ST_ACORDOU, ST_FURIOSO };
+       ST_DEGELO, ST_APAGOU, ST_SOLTOU, ST_ACORDOU, ST_FURIOSO, ST_ETER };
 
 void eventoDeStatus(int codigo, bool noHeroi, int quem, float x, float y) {
     Evento ev;
@@ -237,7 +247,7 @@ void efeitoNoAlvo(Jogo& jogo, int golpe, int alvo, int atacante) {
         case SANGUESSUGA:
             if (el == PLANTA || ef.semente > 0) break;
             ef.semente = 8;
-            ef.sementeDe = atacante;
+            ef.sementeDe = atacante >= 0 ? atacante : -1 - Multi::ativo();   // herói k: -1 - k
             ef.tiqueDaSemente = 0;
             tocarSom(SOM_FOLHAS);
             eventoDeStatus(ST_SEMENTE, noHeroi, alvo, x, y);
@@ -345,7 +355,10 @@ void passarOTempo(Jogo& jogo, EfeitoDeStatus& ef, int& vida, int vidaMaxima, boo
             vida -= d;
             eventoDeDano(-100, heroi, quem, x, y, d, 2, false);
             // Quem plantou recupera a vida que a semente sugou.
-            if (ef.sementeDe < 0) curarHeroi(jogo, d);
+            if (ef.sementeDe < 0) {   // o herói que plantou (-1 - k)
+                Multi::Como c(jogo, -1 - ef.sementeDe);
+                curarHeroi(jogo, d);
+            }
             else if (ef.sementeDe < andarAtual(jogo).numMonstros && monstro(jogo, ef.sementeDe).vivo)
                 curarMonstro(jogo, ef.sementeDe, d);
         }
@@ -366,6 +379,7 @@ void acertarMonstro(Jogo& jogo, int i, int golpe, bool certeiro) {
     // Pego dormindo (ou desprevenido, com o herói furtivo): crítico e não erra.
     bool surpresa = !doGrupoDoChefe(m) && (m.estado == DORMINDO || (m.estado == VAGANDO && jogo.furtivo));
     registrarAvistado(jogo, m, true);   // o bestiário mostra o elemento a partir daqui
+    mc.ultimoHeroi = Multi::ativo();    // v1.36: o XP vai para quem derrubar
     auto acordar = [&]() {
         if (m.estado != FUGINDO) m.estado = CACANDO;
         m.turnosSemVerJogador = 0;
@@ -523,6 +537,7 @@ void acertarHeroi(Jogo& jogo, int i, int golpe) {
         bool critico;
         int efic;
         int d = calcularDano(jogo, a, mc.efeito, b, h.efeito, golpe, false, critico, efic);
+        if (h.eter > 0 && d > 0) d = std::max(1, d * (100 - REDUCAO_DO_ETER) / 100);   // o escudo do Éter
         if (h.efeito.status == ADORMECIDO) {
             h.efeito.status = SEM_STATUS;
             eventoDeStatus(ST_ACORDOU, true, -1, h.x, h.y);
@@ -617,7 +632,6 @@ void soltarGolpe(Jogo& jogo, int i) {
         return;
     }
     const Mapa& mapa = mapaAtual(jogo);
-    const Heroi& h = E.heroi;
     if (a.area == Acao::A_PROJETIL) {
         ev.tx = mc.ax + mc.adx * a.alcance;
         ev.ty = mc.ay + mc.ady * a.alcance;
@@ -640,7 +654,11 @@ void soltarGolpe(Jogo& jogo, int i) {
     if (a.area == Acao::A_CIRCULO && (a.distancia > 0 || a.miraNoMaisPerto)) {   // cai onde foi marcado
         emitir(ev);
         a.distancia = 0;
-        if (Acao::dentroDaArea(a, mc.alvoX, mc.alvoY, 1, 0, h.x, h.y)) acertarHeroi(jogo, i, golpe);
+        // v1.36: acerta todos os heróis que estiverem na área.
+        Multi::paraCada(jogo, [&](int) {
+            const Heroi& hk = E.heroi;
+            if (Acao::dentroDaArea(a, mc.alvoX, mc.alvoY, 1, 0, hk.x, hk.y)) acertarHeroi(jogo, i, golpe);
+        });
         return;
     }
     Acao::Alcance area = a;
@@ -649,9 +667,12 @@ void soltarGolpe(Jogo& jogo, int i) {
     ev.tx = mc.ax + mc.adx * (area.area == Acao::A_CIRCULO ? 0 : area.alcance);
     ev.ty = mc.ay + mc.ady * (area.area == Acao::A_CIRCULO ? 0 : area.alcance);
     emitir(ev);
-    if (Acao::dentroDaArea(area, mc.ax, mc.ay, mc.adx, mc.ady, h.x, h.y) &&
-        (area.area != Acao::A_LEQUE || Acao::linhaLivre(mapa, mc.ax, mc.ay, h.x, h.y)))
-        acertarHeroi(jogo, i, golpe);
+    Multi::paraCada(jogo, [&](int) {
+        const Heroi& hk = E.heroi;
+        if (Acao::dentroDaArea(area, mc.ax, mc.ay, mc.adx, mc.ady, hk.x, hk.y) &&
+            (area.area != Acao::A_LEQUE || Acao::linhaLivre(mapa, mc.ax, mc.ay, hk.x, hk.y)))
+            acertarHeroi(jogo, i, golpe);
+    });
 }
 
 // O monstro quer brigar agora?
@@ -721,6 +742,14 @@ int miniChefeDaSala(const Jogo& jogo, int tipoDeSala) {
 
 void heroiCaiu(Jogo& jogo) {
     if (heroiCaiuAgora) return;
+    if (Multi::ligado()) {
+        // Multiplayer: ele fica caído (jogo.cpp); o quadro só para se o grupo
+        // inteiro desmaiou (aí o combate recomeçou do zero).
+        int antes = Multi::sessao().desmaiosDoGrupo;
+        perderVidaNoMapa(jogo, E.heroi.ultimoAtacante);
+        if (Multi::sessao().desmaiosDoGrupo != antes || jogo.morto) heroiCaiuAgora = true;
+        return;
+    }
     heroiCaiuAgora = true;
     perderVidaNoMapa(jogo, E.heroi.ultimoAtacante);   // jogo.cpp: perde uma vida e volta à entrada
     depoisDoDesmaio(jogo);
@@ -740,6 +769,7 @@ void derrotar(Jogo& jogo, int i, int elementoDoGolpe) {
         mc.golpeAtual = -1;
         mc.recarga = 1.2f;
         tocarSom(SOM_REMONTA);
+        Multi::ParaTodos paraTodos;
         adicionarMensagem(jogo, maiuscula(nomeDoMonstro(jogo, m)) +
                                 " desmonta... e os ossos se juntam de novo! (Fogo, Pedra ou Luz acabam com ele)",
                           MSG_PERIGO);
@@ -771,7 +801,7 @@ void derrotar(Jogo& jogo, int i, int elementoDoGolpe) {
 
 // ---- Chefes ----------------------------------------------------------------------
 // O balão com a fala de um monstro (o texto precisa ser fixo: fica no evento).
-void fala(int i, const Monstro& m, const char* texto) {
+void fala(int i, const Monstro& m, int texto) {
     Evento ev;
     ev.tipo = EV_FALA;
     ev.quem = i;
@@ -791,7 +821,7 @@ bool casaLivreNaSala(Jogo& jogo, int& x, int& y) {
         for (int xx = s.x + 1; xx < s.x + s.largura - 1 && n < MAPA_LARGURA * 4; xx++) {
             TipoCelula c = a.mapa.celulas[yy][xx];
             if ((c != CHAO && c != TEIA && c != POCA) || !dentroDaSalaDoChefe(a, xx, yy) || enfeiteSolido(a.enfeites[yy][xx])) continue;
-            if (monstroEm(a, xx, yy) >= 0 || std::max(std::abs(xx - jogo.jogador.x), std::abs(yy - jogo.jogador.y)) < 3) continue;
+            if (monstroEm(a, xx, yy) >= 0 || Multi::heroiPerto(jogo, xx, yy, 2) || Multi::heroiNaCasa(jogo, xx, yy)) continue;
             opcoes[n][0] = xx;
             opcoes[n][1] = yy;
             n++;
@@ -809,7 +839,7 @@ bool chamarReforco(Jogo& jogo, int tipo, Som som, const std::string& aviso) {
     if (!casaLivreNaSala(jogo, x, y)) return false;
     Andar& a = andarAtual(jogo);
     int folga = dificuldadeAtual().folgaDeNivel > 0 ? dificuldadeAtual().folgaDeNivel : 0;
-    int nivel = std::max(1, jogo.jogador.nivel - folga - FOLGA_DOS_GUARDAS);
+    int nivel = std::max(1, Multi::nivelDoGrupo(jogo) - folga - FOLGA_DOS_GUARDAS);
     int k = criarMonstroExtra(a, tipo, x, y, nivel, jogo.elementoDaEspecie[tipo]);
     if (k < 0) return false;
     Monstro& m = a.monstros[k];
@@ -821,6 +851,7 @@ bool chamarReforco(Jogo& jogo, int tipo, Som som, const std::string& aviso) {
     registrarAvistado(jogo, m, true);
     E.reforcos++;
     tocarSom(som);
+    Multi::ParaTodos paraTodos;   // v1.36: anúncio para o grupo
     adicionarMensagem(jogo, aviso, MSG_PERIGO);
     Evento ev;
     ev.tipo = EV_CHEGADA;
@@ -835,7 +866,6 @@ bool chamarReforco(Jogo& jogo, int tipo, Som som, const std::string& aviso) {
 // do Necromante.
 void conferirChefes(Jogo& jogo, float dt) {
     Andar& a = andarAtual(jogo);
-    const Heroi& h = E.heroi;
     for (int i = 0; i < a.numMonstros; i++) {
         Monstro& m = a.monstros[i];
         MonstroEmCombate& mc = E.monstros[i];
@@ -852,8 +882,9 @@ void conferirChefes(Jogo& jogo, float dt) {
                 mc.efeito.forte = 1e9f;   // até o fim da luta
                 if (mc.efeito.status == ADORMECIDO || mc.efeito.status == CONGELADO) mc.efeito.status = SEM_STATUS;
                 tocarSom(SOM_RUGIDO);
-                fala(i, m, "Você... me FERIU? Agora você vai conhecer as profundezas!");
+                fala(i, m, FALA_FURIA_DO_CHEFE);
                 emitir(furia);
+                Multi::ParaTodos paraTodos;
                 adicionarMensagem(jogo, "O Senhor das Profundezas fica FURIOSO! Bate mais forte e não dorme mais.", MSG_PERIGO);
             }
             continue;
@@ -862,7 +893,7 @@ void conferirChefes(Jogo& jogo, float dt) {
             case SALA_DO_REI:   // com metade da vida, apita e chama mais um guarda
                 if (metade && !mc.furioso) {
                     mc.furioso = true;
-                    fala(i, m, "Mais guardas! AGORA!");
+                    fala(i, m, FALA_MAIS_GUARDAS);
                     chamarReforco(jogo, tipoDoAjudante(SALA_DO_REI), SOM_CORNETA, "O Rei Goblin sopra o apito: chegou mais um guarda!");
                 }
                 break;
@@ -874,8 +905,9 @@ void conferirChefes(Jogo& jogo, float dt) {
                     mc.preparando = 0;
                     mc.golpeAtual = -1;
                     tocarSom(SOM_RACHADURA);
-                    fala(i, m, "GRRR... a casca... PARTIU!");
+                    fala(i, m, FALA_CASCA_PARTIU);
                     emitir(furia);
+                    Multi::ParaTodos paraTodos;
                     adicionarMensagem(jogo, "A casca do Golem se parte! Agora ele é de Fogo, mais forte, mas mais fácil de ferir.", MSG_PERIGO);
                 }
                 break;
@@ -885,14 +917,16 @@ void conferirChefes(Jogo& jogo, float dt) {
                 E.relogioDaTeia += dt;
                 if (E.relogioDoNinho >= 8.0f && E.reforcos < 3) {
                     E.relogioDoNinho = 0;
-                    fala(i, m, "Desçam, meus filhos!");
+                    fala(i, m, FALA_FILHOTES);
                     chamarReforco(jogo, tipoDoAjudante(NINHO_DA_RAINHA), SOM_FOLHAS, "Um filhote desce pelo fio da teia!");
                 }
                 if (E.relogioDaTeia >= 5.0f) {
                     E.relogioDaTeia = 0;
+                    // As teias caem perto do herói que ela persegue (v1.36: o mais perto).
+                    const Heroi& h = Multi::heroiDe(Multi::alvoDoMonstro(jogo, m.x, m.y));
                     for (int k = 0; k < 2; k++) {
                         int x = casa(h.x) + sortear(jogo.sorte, -2, 2), y = casa(h.y) + sortear(jogo.sorte, -2, 2);
-                        if ((x == jogo.jogador.x && y == jogo.jogador.y) || !dentroDaSalaDoChefe(a, x, y)) continue;
+                        if (Multi::heroiNaCasa(jogo, x, y) || !dentroDaSalaDoChefe(a, x, y)) continue;
                         tecerTeia(a, x, y);
                     }
                     tocarSom(SOM_FOLHAS);
@@ -914,7 +948,7 @@ void conferirChefes(Jogo& jogo, float dt) {
         l.monstro = -1;
         if (m.vivo) continue;
         int x = m.x, y = m.y;
-        if (monstroEm(a, x, y) >= 0 || (x == jogo.jogador.x && y == jogo.jogador.y)) {
+        if (monstroEm(a, x, y) >= 0 || Multi::heroiNaCasa(jogo, x, y)) {
             if (!casaLivreNaSala(jogo, x, y)) continue;
         }
         m.x = x;
@@ -926,7 +960,8 @@ void conferirChefes(Jogo& jogo, float dt) {
         E.monstros[k].recarga = 1.0f;
         E.esqueletosLevantados++;
         tocarSom(SOM_REMONTA);
-        fala(necro, a.monstros[necro], "Levante-se, servo!");
+        fala(necro, a.monstros[necro], FALA_LEVANTA_SERVO);
+        Multi::ParaTodos paraTodos;
         adicionarMensagem(jogo, "O Necromante ergue o cajado: o esqueleto se levanta de novo!", MSG_PERIGO);
         Evento ev;
         ev.tipo = EV_CHEGADA;
@@ -948,6 +983,16 @@ void aprenderNoNivel(Jogo& jogo, int golpe) {
         E.heroi.recarga[j.numGolpes] = 0;
         j.numGolpes++;
         adicionarMensagem(jogo, "Você aprendeu " + nome + "! (tecla " + std::to_string(j.numGolpes) + ")", MSG_BOA);
+        return;
+    }
+    // v1.36 (multiplayer): a escolha não para o jogo de ninguém. O golpe fica
+    // esperando e o jogador escolhe quando quiser (tecla G).
+    if (Multi::ligado()) {
+        auto& fila = Multi::sessao().p[Multi::ativo()].golpesNovos;
+        for (const auto& g : fila)
+            if (g.golpe == golpe) return;
+        fila.push_back({ golpe, -1 });
+        adicionarMensagem(jogo, "Golpe novo: " + nome + "! Você já sabe 4: aperte G para escolher se aprende.", MSG_BOA);
         return;
     }
     int lugar = -1;
@@ -991,7 +1036,33 @@ void reiniciar(Jogo& jogo) {
     E.heroi.y = (float)jogo.jogador.y;
 }
 
+void reiniciarMundo(Jogo& jogo) {
+    Heroi h = E.heroi;
+    reiniciar(jogo);
+    E.heroi = h;
+}
+
+void reiniciarHeroi(Jogo& jogo, float invencivel) {
+    int selecionado = E.heroi.selecionado;
+    E.heroi = Heroi();
+    E.heroi.selecionado = selecionado;
+    E.heroi.x = (float)jogo.jogador.x;
+    E.heroi.y = (float)jogo.jogador.y;
+    E.heroi.invencivel = invencivel;
+}
+
+void heroiNoChao(Jogo& jogo) {
+    (void)jogo;
+    Heroi& h = E.heroi;
+    h.efeito = EfeitoDeStatus();
+    h.impulso = h.rolando = 0;
+    h.focado = false;
+    h.escudoErguido = h.eter = 0;
+    h.levouDano = 0.3f;
+}
+
 void depoisDoDesmaio(Jogo& jogo) {
+    if (Multi::ligado()) return;   // multiplayer: o herói fica caído (jogo.cpp)
     int selecionado = E.heroi.selecionado;
     reiniciar(jogo);
     E.heroi.selecionado = selecionado;
@@ -1167,6 +1238,7 @@ bool usarGolpe(Jogo& jogo, float alvoX, float alvoY) {
                 t.ativo = true;
                 t.golpe = golpe;
                 t.dono = -1;
+                t.heroi = Multi::ativo();
                 t.x = h.x + mi.dx * 0.3f;
                 t.y = h.y + mi.dy * 0.3f;
                 t.dx = mi.dx;
@@ -1253,6 +1325,12 @@ void recarregarGolpes(Jogo& jogo) {
     for (int s = 0; s < MAX_GOLPES; s++) E.heroi.recarga[s] = 0;
     E.heroi.entreGolpes = 0;
     (void)jogo;
+}
+
+void beberEter(Jogo& jogo) {
+    recarregarGolpes(jogo);
+    E.heroi.eter = DURACAO_DO_ETER;
+    eventoDeStatus(ST_ETER, true, -1, E.heroi.x, E.heroi.y);
 }
 
 void bombaDeFumaca(Jogo& jogo) {
@@ -1361,12 +1439,98 @@ void ganharExperiencia(Jogo& jogo, int pontos, int moedas) {
 // =============================================================================
 // UM PASSO DO COMBATE
 // =============================================================================
+// A parte de um herói (o ativo) num passo do combate: recargas, efeitos,
+// o status passando. No multiplayer, roda uma vez por herói.
+static void atualizarHeroi(Jogo& jogo, float dt) {
+    Jogador& j = jogo.jogador;
+    Heroi& h = E.heroi;
+    const Mapa& mapa = mapaAtual(jogo);
+    // A tela anda com o herói; sem tela (testes) ou depois de um teleporte,
+    // a posição exata é a da casa.
+    if (std::fabs(h.x - j.x) > 0.75f || std::fabs(h.y - j.y) > 0.75f) {
+        h.x = (float)j.x;
+        h.y = (float)j.y;
+    }
+    // Com o Éter, as recargas dos golpes correm no dobro da velocidade.
+    for (int s = 0; s < MAX_GOLPES; s++) h.recarga[s] = std::max(0.0f, h.recarga[s] - (h.eter > 0 ? 2 * dt : dt));
+    h.eter = std::max(0.0f, h.eter - dt);
+    h.entreGolpes = std::max(0.0f, h.entreGolpes - dt);
+    h.rolando = std::max(0.0f, h.rolando - dt);
+    h.rolarCd = std::max(0.0f, h.rolarCd - dt);
+    h.impulso = std::max(0.0f, h.impulso - dt);
+    h.invencivel = std::max(0.0f, h.invencivel - dt);
+    h.escudoErguido = std::max(0.0f, h.escudoErguido - dt);
+    h.pocaoCd = std::max(0.0f, h.pocaoCd - dt);
+    h.levouDano = std::max(0.0f, h.levouDano - dt);
+    if (h.selecionado >= j.numGolpes) h.selecionado = 0;
+    if (Multi::caido(Multi::ativo())) return;   // caído (multiplayer): espera um colega
+    passarOTempo(jogo, h.efeito, j.vida, j.vidaMaxima, true, -1, h.x, h.y, dt);
+    if (h.efeito.status == QUEIMADO && mapa.celulas[j.y][j.x] == POCA) {   // a água apaga o fogo
+        h.efeito.status = SEM_STATUS;
+        eventoDeStatus(ST_APAGOU, true, -1, h.x, h.y);
+    }
+    if (j.vida <= 0) heroiCaiu(jogo);
+}
+
+// Um monstro i num passo do combate (com o herói que ele persegue ativo).
+// Devolve a música que ele pede (0 nenhuma, 1 batalha, 2 mini-chefe, 3 chefe).
+static int atualizarMonstro(Jogo& jogo, int i, float dt) {
+    Andar& andar = andarAtual(jogo);
+    const Mapa& mapa = andar.mapa;
+    Monstro& m = andar.monstros[i];
+    MonstroEmCombate& mc = E.monstros[i];
+    if (!m.vivo) {
+        mc = MonstroEmCombate();
+        return 0;
+    }
+    mc.recarga -= dt;
+    mc.levouDano = std::max(0.0f, mc.levouDano - dt);
+    int vida = m.vida;
+    int status = mc.efeito.status;
+    bool semente = mc.efeito.semente > 0;
+    passarOTempo(jogo, mc.efeito, vida, vidaMaximaDoMonstro(m), false, i, (float)m.x, (float)m.y, dt);
+    m.vida = std::max(0, vida);
+    if (m.vida <= 0) {   // o fogo, o veneno ou a semente derrubaram (conta para quem acertou por último)
+        Multi::Como c(jogo, mc.ultimoHeroi);
+        derrotar(jogo, i, status == QUEIMADO ? FOGO : status == ENVENENADO ? VENENO : semente ? PLANTA : NORMAL);
+        return 0;
+    }
+    if (mc.efeito.status == QUEIMADO && mapa.celulas[m.y][m.x] == POCA) mc.efeito.status = SEM_STATUS;
+    int musica = 0;
+    // Quem está caçando à vista decide a música (pelo herói desta tela).
+    {
+        const Heroi& eu = Multi::heroiDe(Multi::local());
+        if (m.estado == CACANDO && monstroAVista(jogo, m) && std::hypot(eu.x - m.x, eu.y - m.y) <= 10)
+            musica = (tipoDe(m).especial & CHEFE) ? 3 : (tipoDe(m).especial & MINI_CHEFE) ? 2 : 1;
+    }
+    if (imobilizado(mc.efeito)) {
+        mc.preparando = 0;
+        mc.golpeAtual = -1;
+        return musica;
+    }
+    if (mc.preparando > 0) {
+        mc.preparando -= dt * (mc.efeito.status == PARALISADO ? 0.67f : 1.0f);
+        if (E.fumaca > 0) {
+            mc.preparando = 0;
+            mc.golpeAtual = -1;
+        } else if (mc.preparando <= 0) {
+            mc.preparando = 0;
+            soltarGolpe(jogo, i);
+        }
+        return musica;
+    }
+    float distancia;
+    if (mc.recarga > 0 || !querAtacar(jogo, m, distancia)) return musica;
+    int golpe = escolherGolpeDoMonstro(jogo, i, distancia);
+    if (golpe >= 0) prepararGolpe(jogo, i, golpe);
+    else mc.recarga = 0.3f;   // nada alcança: tenta de novo daqui a pouco
+    return musica;
+}
+
 void atualizar(Jogo& jogo, int ms) {
     if (jogo.morto || jogo.venceu) return;
     float dt = std::clamp(ms / 1000.0f, 0.0f, 0.1f);
     heroiCaiuAgora = false;
-    Jogador& j = jogo.jogador;
-    Heroi& h = E.heroi;
     Andar& andar = andarAtual(jogo);
     const Mapa& mapa = andar.mapa;
     if (E.andarDoEstado != jogo.andar) {   // trocou de andar: outro grupo de monstros
@@ -1376,37 +1540,18 @@ void atualizar(Jogo& jogo, int ms) {
         E.reforcos = E.esqueletosLevantados = 0;
         E.relogioDoNinho = E.relogioDaTeia = 0;
         E.andarDoEstado = jogo.andar;
-        h.x = (float)j.x;
-        h.y = (float)j.y;
-    }
-    // A tela anda com o herói; sem tela (testes) ou depois de um teleporte,
-    // a posição exata é a da casa.
-    if (std::fabs(h.x - j.x) > 0.75f || std::fabs(h.y - j.y) > 0.75f) {
-        h.x = (float)j.x;
-        h.y = (float)j.y;
+        Multi::paraCada(jogo, [&](int) {
+            E.heroi.x = (float)jogo.jogador.x;
+            E.heroi.y = (float)jogo.jogador.y;
+        });
     }
 
-    // ---- O herói -------------------------------------------------------------------
-    for (int s = 0; s < MAX_GOLPES; s++) h.recarga[s] = std::max(0.0f, h.recarga[s] - dt);
-    h.entreGolpes = std::max(0.0f, h.entreGolpes - dt);
-    h.rolando = std::max(0.0f, h.rolando - dt);
-    h.rolarCd = std::max(0.0f, h.rolarCd - dt);
-    h.impulso = std::max(0.0f, h.impulso - dt);
-    h.invencivel = std::max(0.0f, h.invencivel - dt);
-    h.escudoErguido = std::max(0.0f, h.escudoErguido - dt);
-    h.pocaoCd = std::max(0.0f, h.pocaoCd - dt);
-    h.levouDano = std::max(0.0f, h.levouDano - dt);
+    // ---- Os heróis (cada um na sua vez) --------------------------------------------
+    Multi::paraCada(jogo, [&](int) {
+        if (!heroiCaiuAgora) atualizarHeroi(jogo, dt);
+    });
+    if (heroiCaiuAgora) return;
     E.fumaca = std::max(0.0f, E.fumaca - dt);
-    if (h.selecionado >= j.numGolpes) h.selecionado = 0;
-    passarOTempo(jogo, h.efeito, j.vida, j.vidaMaxima, true, -1, h.x, h.y, dt);
-    if (h.efeito.status == QUEIMADO && mapa.celulas[j.y][j.x] == POCA) {   // a água apaga o fogo
-        h.efeito.status = SEM_STATUS;
-        eventoDeStatus(ST_APAGOU, true, -1, h.x, h.y);
-    }
-    if (j.vida <= 0) {
-        heroiCaiu(jogo);
-        return;
-    }
 
     // ---- Projéteis -------------------------------------------------------------------
     for (Projetil& t : E.tiros) {
@@ -1414,7 +1559,7 @@ void atualizar(Jogo& jogo, int ms) {
         float vel = Acao::alcanceDoGolpe(t.golpe).velocidade;
         if (vel <= 0) vel = 10;
         float andarAgora = vel * dt;
-        for (float s = 0; s < andarAgora && t.ativo; s += 0.1f) {
+        for (float s = 0; s < andarAgora && t.ativo && !heroiCaiuAgora; s += 0.1f) {
             float passo = std::min(0.1f, andarAgora - s);
             t.x += t.dx * passo;
             t.y += t.dy * passo;
@@ -1424,8 +1569,18 @@ void atualizar(Jogo& jogo, int ms) {
                 break;
             }
             if (t.doMonstro) {
-                if (j.vida > 0 && h.invencivel <= 0 && h.rolando <= 0 && std::hypot(t.x - h.x, t.y - h.y) < 0.55f) {
+                // Acerta o primeiro herói de pé que estiver no caminho.
+                int alvo = -1;
+                for (int k = 0; k < Multi::MAX_JOGADORES && alvo < 0; k++) {
+                    if (!Multi::ocupado(k) || Multi::caido(k)) continue;
+                    const Heroi& hk = Multi::heroiDe(k);
+                    if (Multi::jogadorDe(jogo, k).vida > 0 && hk.invencivel <= 0 && hk.rolando <= 0 &&
+                        std::hypot(t.x - hk.x, t.y - hk.y) < 0.55f)
+                        alvo = k;
+                }
+                if (alvo >= 0) {
                     t.ativo = false;
+                    Multi::Como c(jogo, alvo);
                     acertarHeroi(jogo, t.dono, t.golpe);
                 }
             } else {
@@ -1433,6 +1588,7 @@ void atualizar(Jogo& jogo, int ms) {
                     Monstro& m = andar.monstros[i];
                     if (m.vivo && std::hypot(t.x - m.x, t.y - m.y) < 0.65f) {
                         t.ativo = false;
+                        Multi::Como c(jogo, t.heroi);   // o golpe é de quem atirou
                         acertarMonstro(jogo, i, t.golpe, false);
                         break;
                     }
@@ -1443,53 +1599,17 @@ void atualizar(Jogo& jogo, int ms) {
     if (heroiCaiuAgora) return;
 
     // ---- Monstros --------------------------------------------------------------------
+    // Cada monstro luta contra o herói que ele persegue (o mais perto pelo
+    // caminho). Os monstros vão em grupos, um grupo por herói, para trocar o
+    // herói ativo só uma vez por grupo (no solo, é um grupo só).
     int musica = 0;
-    for (int i = 0; i < andar.numMonstros && !heroiCaiuAgora; i++) {
-        Monstro& m = andar.monstros[i];
-        MonstroEmCombate& mc = E.monstros[i];
-        if (!m.vivo) {
-            mc = MonstroEmCombate();
-            continue;
-        }
-        mc.recarga -= dt;
-        mc.levouDano = std::max(0.0f, mc.levouDano - dt);
-        int vida = m.vida;
-        int status = mc.efeito.status;
-        bool semente = mc.efeito.semente > 0;
-        passarOTempo(jogo, mc.efeito, vida, vidaMaximaDoMonstro(m), false, i, (float)m.x, (float)m.y, dt);
-        m.vida = std::max(0, vida);
-        if (m.vida <= 0) {   // o fogo, o veneno ou a semente derrubaram (conta como vitória sua)
-            derrotar(jogo, i, status == QUEIMADO ? FOGO : status == ENVENENADO ? VENENO : semente ? PLANTA : NORMAL);
-            continue;
-        }
-        if (mc.efeito.status == QUEIMADO && mapa.celulas[m.y][m.x] == POCA) mc.efeito.status = SEM_STATUS;
-        // Quem está caçando à vista decide a música.
-        if (m.estado == CACANDO && monstroAVista(jogo, m) && std::hypot(h.x - m.x, h.y - m.y) <= 10) {
-            int tipo = (tipoDe(m).especial & CHEFE) ? 3 : (tipoDe(m).especial & MINI_CHEFE) ? 2 : 1;
-            musica = std::max(musica, tipo);
-        }
-        if (imobilizado(mc.efeito)) {
-            mc.preparando = 0;
-            mc.golpeAtual = -1;
-            continue;
-        }
-        if (mc.preparando > 0) {
-            mc.preparando -= dt * (mc.efeito.status == PARALISADO ? 0.67f : 1.0f);
-            if (E.fumaca > 0) {
-                mc.preparando = 0;
-                mc.golpeAtual = -1;
-            } else if (mc.preparando <= 0) {
-                mc.preparando = 0;
-                soltarGolpe(jogo, i);
-            }
-            continue;
-        }
-        float distancia;
-        if (mc.recarga > 0 || !querAtacar(jogo, m, distancia)) continue;
-        int golpe = escolherGolpeDoMonstro(jogo, i, distancia);
-        if (golpe >= 0) prepararGolpe(jogo, i, golpe);
-        else mc.recarga = 0.3f;   // nada alcança: tenta de novo daqui a pouco
-    }
+    int alvo[MAX_MONSTROS];
+    for (int i = 0; i < andar.numMonstros; i++)
+        alvo[i] = Multi::ligado() ? Multi::alvoDoMonstro(jogo, andar.monstros[i].x, andar.monstros[i].y) : 0;
+    Multi::paraCada(jogo, [&](int k) {
+        for (int i = 0; i < andar.numMonstros && !heroiCaiuAgora; i++)
+            if (alvo[i] == k) musica = std::max(musica, atualizarMonstro(jogo, i, dt));
+    });
     if (heroiCaiuAgora) return;
     conferirChefes(jogo, dt);
 

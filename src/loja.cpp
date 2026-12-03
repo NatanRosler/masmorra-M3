@@ -18,7 +18,7 @@ static const int PRECOS[] = {
     20,  // Poção de Vida
     45,  // Poção Grande
     12,  // Antídoto
-    20,  // Éter
+    30,  // Éter (v1.36: mais forte, mais caro)
     2,   // Adaga (ninguém compra, mas dá para vender)
     25,  // Espada Curta
     40,  // Machado
@@ -225,9 +225,28 @@ static std::string situacao(const Jogador& j, const Npc& comerciante, int tipo) 
            "   (mochila: " + std::to_string(itensNaMochila(j)) + "/" + std::to_string(limiteDaMochila(j)) + ")";
 }
 
+bool comprarNaLoja(Jogo& jogo, Npc& comerciante, int tipo) {
+    if (tipo < 0 || tipo >= NUM_TIPOS_DE_ITEM) return false;
+    int preco = precoDeCompra(tipo);
+    if (!comprarItem(jogo, comerciante, tipo)) {
+        tocarSom(SOM_ERROU);
+        return false;   // a descrição já mostra o motivo (esgotado, moedas, mochila)
+    }
+    tocarSom(SOM_ITEM);
+    adicionarMensagem(jogo, "Você comprou " + nomeComArtigo(tipo) + " por " + emMoedas(preco) + ".", MSG_BOA);
+    return true;
+}
+
+bool venderNaLoja(Jogo& jogo, int tipo) {
+    if (tipo < 0 || tipo >= NUM_TIPOS_DE_ITEM || !venderItem(jogo, tipo)) return false;
+    tocarSom(SOM_ITEM);
+    adicionarMensagem(jogo, "Você vendeu " + nomeComArtigo(tipo) + " por " + emMoedas(precoDeVenda(tipo)) + ".");
+    return true;
+}
+
 // Vender: lista o que há na mochila (o equipamento em uso não aparece).
-static void telaDeVenda(Jogo& jogo, const std::string& nomeDoComerciante) {
-    Jogador& j = jogo.jogador;
+static void telaDeVenda(Jogo& jogo, const std::string& nomeDoComerciante, const Balcao& balcao) {
+    const Jogador& j = jogo.jogador;
     int cursor = 0;
     while (true) {
         std::vector<int> tipos;
@@ -246,18 +265,21 @@ static void telaDeVenda(Jogo& jogo, const std::string& nomeDoComerciante) {
         int escolha = escolherEmCaixa(jogo, titulo, opcoes, descricoes, cursor);
         if (escolha < 0 || escolha >= (int)tipos.size()) return;
         cursor = escolha;
-        int tipo = tipos[escolha];
-        if (venderItem(jogo, tipo)) {
-            tocarSom(SOM_ITEM);
-            adicionarMensagem(jogo, "Você vendeu " + nomeComArtigo(tipo) + " por " + emMoedas(precoDeVenda(tipo)) + ".");
-        }
+        balcao.vender(tipos[escolha]);
     }
 }
 
 void abrirLoja(Jogo& jogo, Npc& comerciante) {
+    Balcao balcao;
+    balcao.comprar = [&](int tipo) { return comprarNaLoja(jogo, comerciante, tipo); };
+    balcao.vender = [&](int tipo) { return venderNaLoja(jogo, tipo); };
+    abrirLoja(jogo, comerciante, balcao);
+}
+
+void abrirLoja(Jogo& jogo, const Npc& comerciante, const Balcao& balcao) {
     if (jogo.modoAutomatico) return;   // os testes automáticos compram direto
     tocarMusica(MUSICA_GARRO);         // a musiquinha da loja
-    Jogador& j = jogo.jogador;
+    const Jogador& j = jogo.jogador;
     const std::string nome = "Garro";
     int cursor = 0;
     while (true) {
@@ -293,15 +315,7 @@ void abrirLoja(Jogo& jogo, Npc& comerciante) {
         int escolha = escolherEmCaixa(jogo, titulo, opcoes, descricoes, cursor);
         if (escolha < 0 || escolha > opcaoVender) { tocarMusica(MUSICA_MASMORRA); return; }   // Esc ou "Sair"
         cursor = escolha;
-        if (escolha == opcaoVender) { telaDeVenda(jogo, nome); continue; }
-
-        int tipo = tipos[escolha];
-        int preco = precoDeCompra(tipo);
-        if (!comprarItem(jogo, comerciante, tipo)) {
-            tocarSom(SOM_ERROU);
-            continue;   // a descrição já mostra o motivo (esgotado, moedas, mochila)
-        }
-        tocarSom(SOM_ITEM);
-        adicionarMensagem(jogo, "Você comprou " + nomeComArtigo(tipo) + " por " + emMoedas(preco) + ".", MSG_BOA);
+        if (escolha == opcaoVender) { telaDeVenda(jogo, nome, balcao); continue; }
+        balcao.comprar(tipos[escolha]);
     }
 }

@@ -1,5 +1,6 @@
 // Menu 2D do Masmorra. As mecânicas estão em jogo.cpp, combate.cpp etc.
 #include "menu_principal.h"
+#include "rede_multi.h"
 #include "visual.h"
 #include "sprites.h"
 #include "extra_sprites.h"
@@ -334,15 +335,21 @@ int mostrarMenuPrincipal() {
     return MENU_SAIR;
 }
 
+static bool pausaDoMultiplayer=false;
 static void desenharPausa(int cursor) {
     const char* nomes[]={"CONTINUAR","SALVAR E IR AO MENU","SALVAR E SAIR","OPÇÕES"};
+    const char* nomesDaRede[]={"CONTINUAR",RedeMulti::anfitriao()?"FECHAR A SALA":"SAIR DA SALA","SAIR DO JOGO","OPÇÕES"};
     titulo();
     painel({397,265,646,520});
-    textoCentro("JOGO PAUSADO",720,291,39,OURO);
-    for(int i=0;i<4;i++)botao({460.0f,367.0f+i*92,520,68},nomes[i],cursor==i);
+    if(pausaDoMultiplayer) {
+        textoCentro("MENU",720,284,39,OURO);
+        textoCentro("No multiplayer o jogo continua andando!",720,330,17,PERIGO);
+    } else textoCentro("JOGO PAUSADO",720,291,39,OURO);
+    for(int i=0;i<4;i++)botao({460.0f,367.0f+i*92,520,68},pausaDoMultiplayer?nomesDaRede[i]:nomes[i],cursor==i);
 }
 
-int mostrarMenuDePausa() {
+int mostrarMenuDePausa(bool multiplayer) {
+    pausaDoMultiplayer=multiplayer;
     int cursor=0;
     while(!WindowShouldClose()) {
         // Desenha antes de ler o teclado (mesmo motivo do menu principal):

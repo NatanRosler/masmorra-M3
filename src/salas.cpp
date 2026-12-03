@@ -3,6 +3,7 @@
 // Salas especiais (ver salas.h).
 // -----------------------------------------------------------------------------
 #include "salas.h"
+#include "multi.h"
 #include "combate.h"
 #include "jogo.h"
 #include "som.h"
@@ -249,6 +250,9 @@ static bool usarFonte(Jogo& jogo, Especial& e) {
     return true;
 }
 
+static bool aceitarAltar(Jogo& jogo, Especial& e);
+static bool aceitarGongo(Jogo& jogo, Especial& e);
+
 static bool usarAltar(Jogo& jogo, Especial& e) {
     Jogador& j = jogo.jogador;
     if (e.usado) {
@@ -260,6 +264,12 @@ static bool usarAltar(Jogo& jogo, Especial& e) {
         return false;
     }
     if (jogo.modoAutomatico) return false;   // os testes automáticos não fazem pactos
+    // v1.36: no multiplayer não abre a caixa (pararia o jogo): o balão em cima
+    // do altar explica e a tecla E aceita (aceitarEspecial).
+    if (Multi::ligado()) {
+        adicionarMensagem(jogo, "O altar de sangue pede um pacto. Aperte E perto dele para aceitar.");
+        return false;
+    }
     std::vector<std::string> opcoes = { "Aceitar o pacto", "Recusar" };
     std::vector<std::string> descricoes = {
         "Perde 5 de vida máxima PARA SEMPRE e ganha +2 de ataque PARA SEMPRE.  |  Vida máxima: " +
@@ -272,6 +282,13 @@ static bool usarAltar(Jogo& jogo, Especial& e) {
         adicionarMensagem(jogo, "Você se afasta do altar.");
         return false;
     }
+    return aceitarAltar(jogo, e);
+}
+
+// O pacto: -5 de vida máxima e +2 de ataque, para sempre.
+static bool aceitarAltar(Jogo& jogo, Especial& e) {
+    Jogador& j = jogo.jogador;
+    if (e.usado || j.vidaMaxima <= 20) return false;
     j.bonusVida -= 5;
     j.bonusAtaque += 2;
     recalcularAtributos(j);
@@ -357,6 +374,10 @@ static bool usarGongo(Jogo& jogo, Especial& e) {
         return false;
     }
     if (jogo.modoAutomatico) return false;   // os testes automáticos não aceitam desafios
+    if (Multi::ligado()) {   // v1.36: o balão explica e a tecla E aceita
+        adicionarMensagem(jogo, "O gongo da arena chama para um desafio. Aperte E perto dele para aceitar.");
+        return false;
+    }
     int premio = 20 + 5 * jogo.andar;
     std::vector<std::string> opcoes = { "Aceitar o desafio", "Agora não" };
     std::vector<std::string> descricoes = {
@@ -365,6 +386,12 @@ static bool usarGongo(Jogo& jogo, Especial& e) {
     };
     int escolha = escolherEmCaixa(jogo, "GONGO DA ARENA: aceitar o desafio?", opcoes, descricoes, 1);
     if (escolha != 0) return false;
+    return aceitarGongo(jogo, e);
+}
+
+// O desafio: a porta tranca e a primeira onda chega.
+static bool aceitarGongo(Jogo& jogo, Especial& e) {
+    if (e.usado || e.onda > 0) return false;
     Andar& a = andarAtual(jogo);
     a.mapa.celulas[e.portaY][e.portaX] = PORTA_TRANCADA;
     a.descoberto[e.portaY][e.portaX] = true;
@@ -373,6 +400,43 @@ static bool usarGongo(Jogo& jogo, Especial& e) {
     e.onda = 1;
     chamarOnda(jogo, e);
     return true;
+}
+
+bool aceitarEspecial(Jogo& jogo, int indice) {
+    Andar& a = andarAtual(jogo);
+    if (indice < 0 || indice >= a.numEspeciais) return false;
+    Especial& e = a.especiais[indice];
+    // Só de perto (encostado nele, até na diagonal).
+    if (std::abs(e.x - jogo.jogador.x) > 1 || std::abs(e.y - jogo.jogador.y) > 1) return false;
+    if (e.tipo == ESP_ALTAR) return aceitarAltar(jogo, e);
+    if (e.tipo == ESP_GONGO) {
+        if (!aceitarGongo(jogo, e)) return false;
+        Multi::ParaTodos paraTodos;   // o grupo todo fica sabendo
+        adicionarMensagem(jogo, jogo.jogador.nome + " bateu o gongo: desafio da arena!", MSG_PERIGO);
+        return true;
+    }
+    return false;
+}
+
+bool explicacaoDoEspecial(const Jogo& jogo, int indice, std::string& titulo, std::string& texto) {
+    const Andar& a = andarAtual(jogo);
+    if (indice < 0 || indice >= a.numEspeciais) return false;
+    const Especial& e = a.especiais[indice];
+    const Jogador& j = jogo.jogador;
+    if (e.tipo == ESP_ALTAR && !e.usado && j.vidaMaxima > 20) {
+        titulo = "ALTAR DE SANGUE";
+        texto = "Um pacto: -5 de vida máxima e +2 de ataque, para sempre. (Vida máxima " + std::to_string(j.vidaMaxima) +
+                " -> " + std::to_string(j.vidaMaxima - 5) + ", ataque " + std::to_string(j.ataque) + " -> " +
+                std::to_string(j.ataque + 2) + ")";
+        return true;
+    }
+    if (e.tipo == ESP_GONGO && !e.usado && e.onda == 0) {
+        titulo = "GONGO DA ARENA";
+        texto = "A porta tranca e vêm 3 ondas de monstros (2, 2 e 3). Prêmio para quem estiver lá dentro: um cristal e " +
+                emMoedas(20 + 5 * jogo.andar) + ".";
+        return true;
+    }
+    return false;
 }
 
 bool usarEspecial(Jogo& jogo, int indice) {
@@ -409,11 +473,40 @@ void atualizarSalasEspeciais(Jogo& jogo) {
         e.numMonstros = 0;
         a.mapa.celulas[e.portaY][e.portaX] = PORTA;
         int premio = 20 + 5 * jogo.andar;
-        jogo.jogador.moedas += premio;
         tocarSom(SOM_VITORIA);
         efeitoNoMapa(jogo, EFEITO_MOEDAS, e.x, e.y, premio);
-        adicionarMensagem(jogo, "ARENA VENCIDA! A porta se abre. Você ganha " + emMoedas(premio) + " e um cristal!", MSG_BOA);
-        ganharCristal(jogo);
+        // v1.36: no multiplayer, cada herói que está dentro da arena ganha o prêmio.
+        static int dentro[MAPA_ALTURA][MAPA_LARGURA];
+        TipoCelula porta = a.mapa.celulas[e.portaY][e.portaX];
+        a.mapa.celulas[e.portaY][e.portaX] = PAREDE;   // a sala sozinha (sem o corredor de fora)
+        calcularDistancias(a.mapa, e.x, e.y, dentro);
+        a.mapa.celulas[e.portaY][e.portaX] = porta;
+        Multi::paraCada(jogo, [&](int k) {
+            const Jogador& j = jogo.jogador;
+            if (Multi::ligado() && (Multi::caido(k) || dentro[j.y][j.x] == INALCANCAVEL)) return;
+            jogo.jogador.moedas += premio;
+            adicionarMensagem(jogo, "ARENA VENCIDA! A porta se abre. Você ganha " + emMoedas(premio) + " e um cristal!", MSG_BOA);
+            ganharCristal(jogo);
+        });
+    }
+    // v1.36 (multiplayer): se todos lá dentro caíram, ninguém de fora consegue
+    // entrar para levantar: o desafio acaba e a porta abre.
+    if (Multi::ligado()) {
+        for (int i = 0; i < a.numEspeciais; i++) {
+            Especial& e = a.especiais[i];
+            if (e.tipo != ESP_GONGO || e.onda <= 0) continue;
+            static int dentro[MAPA_ALTURA][MAPA_LARGURA];
+            casasDaArena(a, e, dentro);
+            bool alguemDePe = false, alguemDentro = false;
+            for (int k = 0; k < Multi::MAX_JOGADORES; k++) {
+                if (!Multi::ocupado(k)) continue;
+                const Jogador& j = Multi::jogadorDe(jogo, k);
+                if (dentro[j.y][j.x] == INALCANCAVEL) continue;
+                alguemDentro = true;
+                if (!Multi::caido(k)) alguemDePe = true;
+            }
+            if (alguemDentro && !alguemDePe) desistirDaArena(jogo);
+        }
     }
 }
 

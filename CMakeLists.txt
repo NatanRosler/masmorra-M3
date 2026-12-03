@@ -42,6 +42,7 @@ set(FONTES_DA_LOGICA
     src/conquistas.cpp
     src/acao.cpp
     src/combate.cpp
+    src/multi.cpp
 )
 
 # Junta tudo que é estático, para o jogo rodar em outro computador sem
@@ -77,8 +78,9 @@ if(MASMORRA_GRAFICO)
 
     add_executable(masmorra ${FONTES_DA_LOGICA}
         src/grafico/main.cpp
-        src/grafico/coop.cpp
+        src/grafico/multiplayer.cpp
         src/grafico/coop_rede.cpp
+        src/grafico/rede_multi.cpp
         src/grafico/golpes_no_mapa.cpp
         src/grafico/tela_grafica.cpp
         src/grafico/terminal_raylib.cpp

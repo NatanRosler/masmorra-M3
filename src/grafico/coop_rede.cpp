@@ -194,7 +194,14 @@ bool Canal::bomba() {
             }
         } else if (n < 0 && espera())
             break;
-        else {
+        else if (n == 0) {
+            // v1.36: o outro lado desligou. O que já chegou inteiro ainda
+            // pode ser lido (o último recado, como "a sala fechou").
+            fechar(s);
+            s = invalido;
+            saida.clear();
+            return false;
+        } else {
             limpar();
             return false;
         }

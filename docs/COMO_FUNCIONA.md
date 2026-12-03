@@ -157,7 +157,7 @@ poção.
 
 | Símbolo | Tipo | Exemplos | Efeito |
 |---|---|---|---|
-| `!` | Poções | Poção de Vida, Poção Grande, Antídoto, Éter | Cura metade / toda a vida (e tira o status); o Antídoto tira o status; o Éter recarrega todos os golpes. Somem ao usar. |
+| `!` | Poções | Poção de Vida, Poção Grande, Antídoto, Éter | Cura metade / toda a vida (e tira o status); o Antídoto tira o status; o Éter deixa os golpes prontos e, por 10 s, recarga em dobro e 40% menos dano. Somem ao usar. |
 | `)` | Armas | Adaga, Espada Curta, Machado, Espada Longa | Ataque +1 a +6 |
 | `)` | Armas elementais | Espada de Fogo, Tridente, Chicote de Espinhos, Adaga Venenosa, Martelo de Pedra | Ataque +3 e golpes do mesmo elemento causam +25% |
 | `]` | Escudos | Madeira, Ferro, Torre | Defesa +2, +4, +6 (o de torre tira 3 de velocidade) |
@@ -1388,6 +1388,12 @@ o resultado contra cada inimigo, colorido.
 
 ## Multiplayer cooperativo e movimento livre (v1.28)
 
+> Na v1.36 esse cooperativo (com mundo, regras e tela próprios: `coop.cpp`,
+> `coop_mundo.h`, `tests/coop_test.cpp`) foi retirado e trocado pelo
+> multiplayer no jogo do solo: veja "O multiplayer no jogo do solo (v1.36)",
+> no fim deste arquivo. A parte de rede (`coop_rede`) e a busca de salas
+> continuam.
+
 O Marcel fez dois recursos novos, explicados em detalhe em
 [LEIA_MULTIPLAYER.md](../LEIA_MULTIPLAYER.md) e `LEIA_MOVIMENTO_LIVRE.txt`:
 
@@ -1643,3 +1649,123 @@ em 20 partidas por dificuldade:
 
 Testes: os casos 18 (save sem PP) e 19 (desmaio na lava abre o portão) de
 `tests/combate_test.cpp`.
+
+## O Éter novo (v1.36)
+
+Na v1.35 o Éter só zerava as recargas, mas como os golpes recarregam em 0,6 a
+2 s, isso valia quase nada. Agora (`Combate::beberEter`):
+
+- deixa todos os golpes prontos na hora (como antes);
+- por **10 segundos** (`DURACAO_DO_ETER`) as recargas dos golpes correm no
+  **dobro da velocidade** (o intervalo de 0,4 s entre dois golpes continua);
+- e um **escudo de energia** tira **40% do dano** dos golpes dos monstros
+  (`REDUCAO_DO_ETER`, aplicado em `acertarHeroi`; o fogo e o veneno que já
+  estão no herói continuam iguais).
+
+Na tela: uma bolha azul com três faíscas girando em volta do herói (pisca nos
+2 últimos segundos), o texto "ÉTER!" subindo e o aviso "éter: recarga x2, dano
+-40%" com os segundos que faltam, acima da barra de golpes. Beber outro renova
+os 10 s. O Éter não é salvo (como os outros efeitos da luta) e acaba no
+desmaio. Por ficar bem mais forte, o preço na loja do Garro subiu de 20 para
+30 moedas. Teste: caso 20 de `tests/combate_test.cpp`.
+
+## O multiplayer no jogo do solo (v1.36)
+
+O cooperativo antigo tinha um mundo à parte (`Coop::Mundo`), com regras
+simplificadas: sem loja, NPCs, salas especiais, mochila de verdade nem save.
+Na v1.36 ele saiu e o multiplayer passou a ser **o próprio jogo do solo** com
+até 4 heróis. Como jogar e as regras do grupo estão em
+[LEIA_MULTIPLAYER.md](../LEIA_MULTIPLAYER.md); aqui fica como funciona.
+
+### Trocar o herói ativo (`src/multi.h/.cpp`)
+
+Toda a lógica do jogo usa `jogo.jogador` e `Combate::estado().heroi`. Em vez
+de reescrever cada regra para N jogadores, cada participante tem uma **vez**
+(`Multi::Vez`): o `Jogador`, a visão (`visivel`, `luz`...), o descanso, o modo
+furtivo, as mensagens do turno e o herói do combate de ação.
+`Multi::ativar(jogo, k)` **troca** os campos do `Jogo` com a vez de `k` (a do
+herói que estava ativo fica guardada na vaga dele). Assim:
+
+- `Multi::Como como(jogo, k)` deixa `k` ativo até o fim do bloco (e volta ao
+  anterior no destrutor, mesmo com `return` no meio);
+- `Multi::paraCada(jogo, f)` roda `f` uma vez para cada herói;
+- fora desses blocos, o ativo é sempre o herói **desta tela** (`Multi::local()`).
+
+`avancarTempo` virou um `paraCada`: cada herói descansa, se recupera e anda
+pelo cheiro do seu jeito. O combate de ação também: `atualizarHeroi` roda para
+cada herói (o caído pula), e os monstros são agrupados pelo herói que estão
+caçando (`alvoDoMonstro`: o mais perto que esteja de pé) para trocar o ativo
+o mínimo de vezes. Golpes em área e projéteis dos monstros acertam todos os
+heróis; os golpes dos heróis não acertam os colegas.
+
+**Quem derrubou leva.** Cada monstro guarda o último herói que o acertou
+(`MonstroEmCombate::ultimoHeroi`, e `Projetil::heroi` para os projéteis); a
+morte (inclusive pelo fogo ou veneno) é resolvida com esse herói ativo, então
+o XP, as moedas e as mensagens vão para ele, pelas mesmas funções do solo.
+
+**Caído.** No multiplayer, `desmaiar` não tira um coração: o herói fica
+caído (`Participante::caido`). `Multi::depoisDoTempo` confere quem está
+segurando E a até 1,6 casa de um caído (`DISTANCIA_DO_RESGATE`); com 2 s
+(`TEMPO_DO_RESGATE`), ele levanta com metade da vida. Se ninguém está de pé,
+`desmaioDoGrupo` tira um coração de todos (as vidas são do grupo) e põe o
+grupo na entrada do andar, cada um numa casa livre.
+
+**Escada.** Quem pisa na escada fica esperando (`Participante::escada`); o
+grupo só troca de andar quando todos chegaram (um caído precisa ser levantado
+antes; andar para outro lado desiste). Os colegas chegam em casas livres em
+volta da chegada.
+
+### A rede (`src/grafico/rede_multi.cpp`)
+
+O anfitrião é o único que simula. A cada quadro (`RedeMulti::quadro`, chamado
+por `Ui::terminarQuadro`, ou seja, também com a mochila, a loja ou a ficha
+abertas): recebe o estado de cada convidado (direção, mira, botão, Shift, E) e
+as ações (golpe, poção, item, ponto de atributo, golpe novo, compra, venda,
+resposta ao NPC, aceitar o altar, cena vista), anda cada herói com a sua
+`CaminhadaLivre` (`src/grafico/caminhada.h`) e chama `avancarTempo`.
+
+Depois manda a **foto**: o andar atual inteiro, os participantes e o estado
+do combate, em bytes. Para não mandar ~100 KB a cada quadro, a foto vai como
+a **diferença** da anterior que aquele convidado recebeu (trechos iguais
+viram um número só), umas 30 vezes por segundo. O convidado aplica a foto no
+seu `Jogo` (que só serve para desenhar) e desliza o próprio herói até a
+posição recebida. Mensagens, sons (perto: 12 casas), efeitos, conquistas,
+balões, painéis de escolha, a loja e as cenas vão em mensagens próprias.
+
+Na entrada (`M_OLA`), o anfitrião confere o protocolo e o tamanho das
+estruturas e recusa nomes repetidos. Quem sai fica numa **reserva** pelo nome:
+entrando de novo com o mesmo nome, volta para o mesmo herói. 8 s sem notícias
+contam como saída. Ao fechar, o anfitrião manda `M_SALA_FECHADA`; o canal
+guarda o que já chegou mesmo depois de a conexão cair, para esse último
+recado ser lido.
+
+### O que não pausa
+
+As telas que no solo param o jogo e esperam uma resposta viraram coisas que
+não param: falas dos NPCs em balões (`mostrarBaloesDoNpc`), o Tobias num
+painel de escolha (`abrirPainelDeEscolha`, resposta pela ação `A_RESPOSTA`),
+o altar e o gongo com um balão de explicação e E para aceitar
+(`aceitarEspecial`), o golpe novo numa fila (`golpesNovos`, tecla G) e a loja
+aberta só na tela de quem comprou (`abrirLoja` com um `Balcao` que, no
+convidado, manda a compra para o anfitrião). Só as cenas (chefes, mini-chefes,
+corneta do gnomo e final) param todo mundo: o anfitrião manda `M_CENA`, cada
+um assiste e responde `A_CENA_OK`, e o mundo fica parado até todos
+responderem (ou 60 s).
+
+### O save da sala
+
+`salvarPartida` no multiplayer grava, só no anfitrião, em `multiplayer.dat`:
+o mesmo conteúdo do save do solo (com o herói do anfitrião como principal),
+mais a vida dos monstros do grupo e os heróis dos colegas (os da sala e os da
+reserva). `carregarMultiplayer` liga o multiplayer com todos os colegas na
+reserva, esperando cada um entrar com o seu nome. O `save.dat` do solo não é
+tocado, e o fim da partida apaga só o save da sala.
+
+### Testes
+
+`tests/multi_test.cpp` (sem rede): trocar o herói ativo, o monstro caçando o
+herói mais perto, o XP de quem derrubou, levantar o colega e o desmaio do
+grupo, a escada, o golpe novo na fila e o save da sala.
+`tests/rede_test.cpp` (dois processos pelo 127.0.0.1): entrar, andar, ação,
+mensagem, balão, cena, sala fechada e voltar pelo nome. O bot de equilíbrio
+do solo dá o mesmo resultado de antes (Médio: 17 de 20 vitórias).

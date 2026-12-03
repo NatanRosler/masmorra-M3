@@ -29,6 +29,11 @@ float portaoDescendo = 1.0f;
 #include "efeitos.h"
 #include "opcoes.h"
 #include "bestiario.h"
+#include "multi.h"
+#include "salas.h"
+#include "npcs.h"
+#include "rede_multi.h"
+#include "loja.h"
 #include <functional>
 #include <algorithm>
 #include <cmath>
@@ -1657,10 +1662,11 @@ const char* textoDoStatus(int codigo) {
         case 100: return "ATAQUE -"; case 101: return "DEFESA -"; case 102: return "SEMENTE!";
         case 103: return "ATAQUE +"; case 104: return "DEFESA +"; case 105: return "FOCO!";
         case 106: return "DERRETEU!"; case 107: return "APAGOU!"; case 108: return "SE SOLTOU!"; case 109: return "ACORDOU!";
-        case 110: return "FURIOSO: NÃO DORME!";
+        case 110: return "FURIOSO: NÃO DORME!"; case 111: return "ÉTER!";
     }
     return "";
 }
+const Color COR_DO_ETER={130,170,255,255};   // a cor da poção
 Color corDoStatus(int codigo) {
     switch(codigo) {
         case ENVENENADO: return {190,110,235,255}; case ADORMECIDO: return {200,215,255,255};
@@ -1668,6 +1674,7 @@ Color corDoStatus(int codigo) {
         case CONGELADO: return {150,215,255,255}; case OFUSCADO: return {255,250,200,255};
         case ATORDOADO: return {255,226,90,255}; case PRESO: return {220,220,220,255};
         case 102: return {120,210,100,255}; case 103: case 105: return OURO; case 104: return CIANO;
+        case 111: return COR_DO_ETER;
     }
     return APAGADO;
 }
@@ -1715,7 +1722,8 @@ void lerEventos(const Jogo& jogo) {
                 else if(ev.efic<2 && !ev.noHeroi) { cor={255,175,95,255}; flutuar("pouco eficaz",p.x,p.y-22,cor,10); }
                 if(ev.critico) { tam+=3; flutuar("CRÍTICO!",p.x,p.y-22,OURO,11,1.1); if(!ev.noHeroi) cor=OURO; }
                 flutuar(std::to_string(ev.valor),p.x,p.y-22,cor,tam);
-                if(ev.noHeroi && ev.golpe>=0) { Efeitos::tremer(ev.critico?6.0f:3.5f,0.18); Efeitos::piscar({200,30,40,255},0.12); }
+                // (v1.36: a tela só treme com o dano no herói desta tela.)
+                if(ev.noHeroi && ev.golpe>=0 && ev.heroi==Multi::local()) { Efeitos::tremer(ev.critico?6.0f:3.5f,0.18); Efeitos::piscar({200,30,40,255},0.12); }
                 break;
             }
             case Combate::EV_ERROU:
@@ -1751,10 +1759,10 @@ void lerEventos(const Jogo& jogo) {
                 }
                 break;
             case Combate::EV_FALA:
-                if(ev.fala && ev.quem>=0 && ev.quem<andarAtual(jogo).numMonstros) {
+                if(ev.fala>=0 && ev.fala<Combate::NUM_FALAS_DOS_CHEFES && ev.quem>=0 && ev.quem<andarAtual(jogo).numMonstros) {
                     const Monstro& m=andarAtual(jogo).monstros[ev.quem];
                     gritos.erase(std::remove_if(gritos.begin(),gritos.end(),[&](const Grito& g){ return g.monstro==ev.quem; }),gritos.end());
-                    gritos.push_back({ev.quem,ev.fala,agora,vozDoMonstro(tipoDe(m).simbolo),0,0,3.2});
+                    gritos.push_back({ev.quem,Combate::FALAS_DOS_CHEFES[ev.fala],agora,vozDoMonstro(tipoDe(m).simbolo),0,0,3.2});
                 }
                 break;
             case Combate::EV_FURIA:
@@ -1871,6 +1879,17 @@ void enfeitesDoHeroi(const Jogo& jogo,float hx,float hy) {
     Vector2 e2={c.x+std::cos(a-0.45f)*12,c.y+std::sin(a-0.45f)*12};
     DrawTriangle(ponta,e2,e1,{255,235,170,170});
     if(h.escudoErguido>0) { DrawCircleV(c,15,{120,180,255,50}); DrawCircleLinesV(c,15,{150,200,255,200}); }
+    if(h.eter>0) {
+        // Éter: uma bolha azul que pulsa e três faíscas girando (pisca no fim).
+        float fim=h.eter<2.0f?(0.5f+0.5f*std::sin(t*20)):1.0f;
+        unsigned char al=(unsigned char)(fim*(60+30*std::sin(t*5)));
+        DrawCircleV(c,18,{COR_DO_ETER.r,COR_DO_ETER.g,COR_DO_ETER.b,al});
+        DrawRing(c,17,18.5f,0,360,32,{COR_DO_ETER.r,COR_DO_ETER.g,COR_DO_ETER.b,(unsigned char)(200*fim)});
+        for(int k=0;k<3;k++) {
+            float ang=t*3+k*2.094f;
+            DrawCircleV({c.x+std::cos(ang)*18,c.y+std::sin(ang)*18},2,{220,235,255,(unsigned char)(230*fim)});
+        }
+    }
     if(h.efeito.resistente>0) DrawPolyLinesEx(c,6,15,t*30,1.5f,{190,170,140,200});
     if(h.efeito.forte>0) DrawRing(c,13,15,0,360,24,{255,110,60,(unsigned char)(120+60*std::sin(t*8))});
     if(h.focado) DrawRing(c,16,17.5f,t*200,t*200+270,24,{255,220,90,220});
@@ -1986,6 +2005,7 @@ void barraDeGolpes(const Jogo& jogo) {
     if(e.forte>0) chip("ataque +",OURO,e.forte);
     if(e.resistente>0) chip("defesa +",CIANO,e.resistente);
     if(h.escudoErguido>0) chip("escudo erguido",CIANO,h.escudoErguido);
+    if(h.eter>0) chip("éter: recarga x2, dano -40%",COR_DO_ETER,h.eter);
     if(h.focado) chip("foco: crítico",OURO,0);
     if(Combate::estado().fumaca>0) chip("escondido na fumaça",APAGADO,Combate::estado().fumaca);
 }
@@ -2021,6 +2041,307 @@ void barraDoChefe(const Jogo& jogo) {
     textoCentro(std::to_string(m.vida)+" / "+std::to_string(maximo),b.x+b.width/2,b.y-1,14,TEXTO);
 }
 }  // namespace CombateNaTela
+
+// ---------------------------------------------------------------------------
+// v1.36: O MULTIPLAYER NA TELA. Os colegas no mapa (com nome, vida e o
+// "caído"), os balões das conversas dos NPCs (sem parar o jogo), o painel de
+// escolha do Tobias, a explicação do altar e do gongo, o painel do grupo e os
+// avisos (golpe novo, levantar um colega).
+// ---------------------------------------------------------------------------
+namespace MultiNaTela {
+// Cada colega anda suave entre as fotos que chegam da rede.
+PosicaoSuave colegas[Multi::MAX_JOGADORES];
+int andarDosColegas=-1;
+double ultimoQuadro=0;
+
+// ---- Conversas em balões (as falas de npcs.cpp, sem tela por cima) ----
+struct FalaCurta { int quem; std::string texto; };   // quem: 0 o NPC, 1 o herói, -1 narração
+struct Conversa { int npc; int heroi; int andar; std::vector<FalaCurta> falas; size_t atual=0; double inicio=0; };
+std::vector<Conversa> conversas;
+
+std::vector<FalaCurta> emFalas(const std::vector<std::string>& linhas) {
+    std::vector<FalaCurta> v;
+    std::string par;
+    auto fechar=[&](){
+        if(par.empty()) return;
+        FalaCurta f{0,""};
+        std::string t=par;
+        if(t.rfind("> ",0)==0) { f.quem=1; t=t.substr(2); }
+        else if(t[0]!='"') f.quem=-1;
+        for(char c:t) if(c!='"') f.texto+=c;
+        v.push_back(f);
+        par.clear();
+    };
+    for(const std::string& l:linhas) {
+        if(l.empty()) { fechar(); continue; }
+        par+=(par.empty()?"":" ")+l;
+    }
+    fechar();
+    return v;
+}
+double duracaoDaFala(const FalaCurta& f) { return std::clamp(1.6+f.texto.size()*0.055,2.2,10.0); }
+
+// Um balão pequeno com o texto quebrado em linhas (a ponta em (x, y)).
+void balaoDeConversa(const std::string& s,float x,float y,float alfa,int estilo,const std::string& nome) {
+    std::vector<std::string> linhas=quebrarLinhas(s,16,330);
+    float w=24; for(auto& l:linhas) w=std::max(w,larguraDoTexto(l,16)+24);
+    if(!nome.empty()) w=std::max(w,larguraDoTexto(nome,13)+24);
+    float h=12+linhas.size()*20.0f+(nome.empty()?0:16);
+    Rectangle r={std::clamp(x-w/2,8.0f,Ui::LARGURA-8.0f-w),y-h-14,w,h};
+    unsigned char A=(unsigned char)(255*alfa);
+    Color papel={242,234,212,A}, borda={58,44,34,A}, tinta={46,36,30,A};
+    if(estilo==1) { papel={232,237,246,A}; borda={44,52,78,A}; tinta={30,36,56,A}; }
+    if(estilo==-1) { papel={18,22,36,(unsigned char)(230*alfa)}; borda={120,108,86,A}; tinta={220,210,186,A}; }
+    trianguloCheio({x-7,r.y+h-2},{x+7,r.y+h-2},{x,y-2},borda);
+    DrawRectangleRounded(r,0.25f,8,papel);
+    DrawRectangleRoundedLinesEx(r,0.25f,8,2.0f,borda);
+    trianguloCheio({x-4,r.y+h-4},{x+4,r.y+h-4},{x,y-5},papel);
+    float ty=r.y+6;
+    if(!nome.empty()) { texto(nome,r.x+12,ty,13,estilo==1?Color{160,120,40,A}:Color{140,90,50,A}); ty+=16; }
+    for(auto& l:linhas) { texto(l,r.x+12,ty,16,tinta); ty+=20; }
+}
+
+void desenharConversas(const Jogo& jogo) {
+    double agora=GetTime();
+    const Andar& a=andarAtual(jogo);
+    for(Conversa& c:conversas) {
+        if(c.andar!=jogo.andar || c.atual>=c.falas.size()) continue;
+        if(agora-c.inicio>duracaoDaFala(c.falas[c.atual])) { c.atual++; c.inicio=agora; if(c.atual>=c.falas.size()) continue; }
+        const FalaCurta& f=c.falas[c.atual];
+        if(c.npc<0 || c.npc>=a.numNpcs) continue;
+        const Npc& n=a.npcs[c.npc];
+        float x=(float)n.x, y=(float)n.y;
+        std::string nome;
+        if(f.quem==1 && c.heroi>=0 && Multi::ocupado(c.heroi)) {
+            const Combate::Heroi& h=Multi::heroiDe(c.heroi);
+            x=h.x; y=h.y; nome=Multi::jogadorDe(jogo,c.heroi).nome;
+        } else if(f.quem==0) {
+            nome=FICHAS_DOS_NPCS[n.tipo].nome; nome=nome.substr(0,nome.find(','));
+        }
+        if(!jogo.visivel[(int)std::lround(y)][(int)std::lround(x)] && !a.descoberto[(int)std::lround(y)][(int)std::lround(x)]) continue;
+        double idade=agora-c.inicio, dura=duracaoDaFala(f);
+        float alfa=idade<0.15?(float)(idade/0.15):idade>dura-0.3?(float)std::max(0.0,(dura-idade)/0.3):1.0f;
+        Vector2 p=casaNaTela(x+0.5f,y);
+        balaoDeConversa(f.texto,p.x,p.y+2,alfa,f.quem,nome);
+    }
+    conversas.erase(std::remove_if(conversas.begin(),conversas.end(),[&](const Conversa& c){
+        return c.atual>=c.falas.size() || c.andar!=jogo.andar; }),conversas.end());
+}
+
+// ---- O painel de escolha (Tobias) ----
+struct Painel { bool aberto=false; int npc=-1; std::string titulo; std::vector<std::string> opcoes, descricoes; };
+Painel painel;
+const int TECLA_DO_PAINEL=4000;   // clique na opção i: 4000 + i
+
+void desenharPainel(const Jogo& jogo) {
+    if(!painel.aberto) return;
+    const Andar& a=andarAtual(jogo);
+    if(painel.npc<0 || painel.npc>=a.numNpcs ||
+       std::abs(a.npcs[painel.npc].x-jogo.jogador.x)>2 || std::abs(a.npcs[painel.npc].y-jogo.jogador.y)>2) {
+        painel.aberto=false;   // se afastou: desistiu da conversa
+        return;
+    }
+    float w=620, h=74+painel.opcoes.size()*40.0f+34;
+    Rectangle r={(Ui::LARGURA-w)/2,Ui::ALTURA-150.0f-h,w,h};
+    cartao(r);
+    DrawRectangleRoundedLinesEx(r,0.22f,8,2.0f,OURO);
+    texto(painel.titulo,r.x+18,r.y+12,19,OURO);
+    int sobre=-1;
+    for(size_t i=0;i<painel.opcoes.size();i++) {
+        Rectangle o={r.x+14,r.y+44+i*40.0f,w-28,34};
+        bool m=mouseSobre(o);
+        if(m) sobre=(int)i;
+        DrawRectangleRounded(o,0.3f,6,m?Color{43,58,88,255}:Color{24,32,50,255});
+        DrawRectangleRoundedLinesEx(o,0.3f,6,1.4f,m?CIANO:Color{70,89,110,255});
+        texto(std::to_string(i+1)+".  "+painel.opcoes[i],o.x+12,o.y+7,18,TEXTO);
+        registrarAtalho(o,TECLA_DO_PAINEL+(int)i);
+    }
+    std::string d=sobre>=0 && sobre<(int)painel.descricoes.size()?painel.descricoes[sobre]:"Aperte o número da opção (ou clique). O jogo não para!";
+    textoQueCabe(d,r.x+18,r.y+h-28,14,w-36,APAGADO);
+}
+
+// ---- Os colegas no mapa ----
+void atualizarColegas(const Jogo& jogo) {
+    double agora=GetTime();
+    float dt=(float)std::min(0.1,agora-ultimoQuadro);
+    ultimoQuadro=agora;
+    bool pular=andarDosColegas!=jogo.andar;
+    andarDosColegas=jogo.andar;
+    for(int k=0;k<Multi::MAX_JOGADORES;k++) {
+        if(!Multi::ocupado(k)) continue;
+        const Combate::Heroi& h=Multi::heroiDe(k);
+        PosicaoSuave& s=colegas[k];
+        if(pular || std::fabs(s.x-h.x)>2.5f || std::fabs(s.y-h.y)>2.5f) { s.x=h.x; s.y=h.y; continue; }
+        s.x=Efeitos::aproximar(s.x,h.x,18,dt);
+        s.y=Efeitos::aproximar(s.y,h.y,18,dt);
+    }
+}
+// O desenho de um herói (o local também, quando está caído).
+void desenharHeroiNoMapa(const Jogo& jogo,int k,float hx,float hy) {
+    const Jogador& j=Multi::jogadorDe(jogo,k);
+    const Combate::Heroi& h=Multi::heroiDe(k);
+    definirCorDoHeroi(paraCor(CORES_DO_JOGADOR[std::clamp(j.cor,0,NUM_CORES_DO_JOGADOR-1)]));
+    float alfa=h.rolando>0?0.55f:1.0f;
+    if(h.invencivel>0 && std::fmod(GetTime(),0.2)<0.1) alfa=0.35f;
+    if(Multi::caido(k)) {
+        // Caído: deitado no chão (escuro), com o círculo do resgate enchendo.
+        DrawEllipse((int)hx+12,(int)hy+20,11,4,{0,0,0,120});
+        desenharSprite(HEROI,hx+2,hy+6,1.25f,0.35f,0.85f);
+        float r=Multi::sessao().p[k].resgate/Multi::TEMPO_DO_RESGATE;
+        DrawRing({hx+12,hy+12},13,15.5f,0,360,32,{40,40,60,160});
+        if(r>0) DrawRing({hx+12,hy+12},13,15.5f,-90,-90+360*std::clamp(r,0.0f,1.0f),32,{120,230,140,230});
+        return;
+    }
+    bool furtivo=k==Multi::ativo()?jogo.furtivo:Multi::vezGuardada(k).furtivo;
+    if(furtivo) desenharSprite(HEROI,hx+2,hy+1,1.25f,0.55f,0.7f*alfa);
+    else {
+        DrawCircle((int)hx+12,(int)hy+12,12,{220,205,141,40});
+        desenharSprite(HEROI,hx+2,hy+1,1.25f,1.0f,alfa);
+    }
+}
+void desenharColegas(const Jogo& jogo) {
+    if(!Multi::ligado()) return;
+    atualizarColegas(jogo);
+    for(int k=0;k<Multi::MAX_JOGADORES;k++) {
+        if(k==Multi::local() || !Multi::ocupado(k)) continue;
+        const Jogador& j=Multi::jogadorDe(jogo,k);
+        if(!dentroDoMapa(j.x,j.y)) continue;
+        desenharHeroiNoMapa(jogo,k,colegas[k].x*TAM,colegas[k].y*TAM);
+    }
+    definirCorDoHeroi(paraCor(CORES_DO_JOGADOR[jogo.jogador.cor]));
+}
+// Por cima do mapa (na tela): os nomes, as vidas e os avisos de cada colega.
+void nomesDosColegas(const Jogo& jogo) {
+    if(!Multi::ligado()) return;
+    for(int k=0;k<Multi::MAX_JOGADORES;k++) {
+        if(k==Multi::local() || !Multi::ocupado(k)) continue;
+        const Jogador& j=Multi::jogadorDe(jogo,k);
+        const Multi::Participante& p=Multi::sessao().p[k];
+        Color cor=paraCor(CORES_DO_JOGADOR[std::clamp(j.cor,0,NUM_CORES_DO_JOGADOR-1)]);
+        Vector2 c=casaNaTela(colegas[k].x+0.5f,colegas[k].y);
+        float w=std::max(56.0f,larguraDoTexto(j.nome,14)+14);
+        Rectangle et={c.x-w/2,c.y-30,w,18};
+        DrawRectangleRounded(et,0.5f,6,{10,15,28,190});
+        textoCentro(j.nome,c.x,et.y+1,14,cor);
+        // A vida, numa barrinha embaixo do nome.
+        float f=j.vidaMaxima>0?std::clamp((float)j.vida/j.vidaMaxima,0.0f,1.0f):0;
+        DrawRectangle((int)(c.x-w/2+4),(int)et.y+17,(int)(w-8),3,{40,20,24,220});
+        DrawRectangle((int)(c.x-w/2+4),(int)et.y+17,(int)((w-8)*f),3,f>0.3f?Color{110,220,120,255}:PERIGO);
+        std::string aviso=p.caido?"CAÍDO":(p.escada>0?"na escada (descer)":p.escada<0?"na escada (subir)":"");
+        if(!p.conectado) aviso="sem conexão";
+        if(!aviso.empty()) textoCentro(aviso,c.x,et.y-17,13,p.caido?PERIGO:CIANO);
+    }
+}
+
+// ---- Avisos do herói desta tela ----
+// O altar ou o gongo encostado no herói (-1 = nenhum), para a tecla E.
+int especialPerto(const Jogo& jogo) {
+    if(!Multi::ligado()) return -1;
+    const Andar& a=andarAtual(jogo);
+    for(int i=0;i<a.numEspeciais;i++) {
+        const Especial& e=a.especiais[i];
+        if(std::abs(e.x-jogo.jogador.x)>1 || std::abs(e.y-jogo.jogador.y)>1) continue;
+        std::string t,d;
+        if(explicacaoDoEspecial(jogo,i,t,d)) return i;
+    }
+    return -1;
+}
+// O colega caído mais perto (para levantar com E; -1 = nenhum).
+int caidoPerto(const Jogo& jogo) {
+    (void)jogo;
+    if(!Multi::ligado() || Multi::caido(Multi::local())) return -1;
+    const Combate::Heroi& eu=Multi::heroiDe(Multi::local());
+    for(int k=0;k<Multi::MAX_JOGADORES;k++) {
+        if(k==Multi::local() || !Multi::caido(k)) continue;
+        const Combate::Heroi& h=Multi::heroiDe(k);
+        if(std::hypot(h.x-eu.x,h.y-eu.y)<=Multi::DISTANCIA_DO_RESGATE) return k;
+    }
+    return -1;
+}
+void avisosDoHeroi(const Jogo& jogo) {
+    if(!Multi::ligado()) return;
+    float t=(float)GetTime();
+    // Caído: o aviso no meio de cima.
+    if(Multi::caido(Multi::local())) {
+        const char* s="Você caiu! Um colega pode te levantar (segurando E perto de você).";
+        float w=larguraDoTexto(s,22)+48;
+        Rectangle r={(Ui::LARGURA-w)/2,150,w,48};
+        DrawRectangleRounded(r,0.4f,8,{40,10,16,225});
+        DrawRectangleRoundedLinesEx(r,0.4f,8,2.0f,PERIGO);
+        textoCentro(s,Ui::LARGURA/2.0f,r.y+12,22,{255,200,200,255});
+        float res=Multi::sessao().p[Multi::local()].resgate/Multi::TEMPO_DO_RESGATE;
+        if(res>0) DrawRectangle((int)r.x+10,(int)(r.y+r.height-6),(int)((r.width-20)*std::clamp(res,0.0f,1.0f)),3,{120,230,140,255});
+    }
+    // Um colega caído aqui do lado.
+    int c=caidoPerto(jogo);
+    if(c>=0) {
+        std::string s="Segure E para levantar "+Multi::jogadorDe(jogo,c).nome;
+        Vector2 p=casaNaTela(colegas[c].x+0.5f,colegas[c].y+1.4f);
+        float w=larguraDoTexto(s,16)+24;
+        Rectangle r={p.x-w/2,p.y,w,26};
+        DrawRectangleRounded(r,0.5f,6,{10,15,28,220});
+        DrawRectangleRoundedLinesEx(r,0.5f,6,1.5f,{120,230,140,(unsigned char)(160+80*std::sin(t*5))});
+        textoCentro(s,p.x,r.y+4,16,{170,250,180,255});
+    }
+    // O altar ou o gongo: o que ele faz e a tecla E.
+    int e=especialPerto(jogo);
+    if(e>=0) {
+        std::string titulo,explica;
+        explicacaoDoEspecial(jogo,e,titulo,explica);
+        const Especial& es=andarAtual(jogo).especiais[e];
+        Vector2 p=casaNaTela(es.x+0.5f,(float)es.y);
+        std::vector<std::string> linhas=quebrarLinhas(explica,15,380);
+        float w=410, h=40+linhas.size()*19.0f+26;
+        Rectangle r={std::clamp(p.x-w/2,8.0f,Ui::LARGURA-8.0f-w),p.y-h-16,w,h};
+        DrawRectangleRounded(r,0.2f,8,{18,22,36,235});
+        DrawRectangleRoundedLinesEx(r,0.2f,8,2.0f,OURO);
+        trianguloCheio({p.x-7,r.y+h-1},{p.x+7,r.y+h-1},{p.x,p.y-3},OURO);
+        texto(titulo,r.x+14,r.y+8,17,OURO);
+        float ty=r.y+32;
+        for(auto& l:linhas) { texto(l,r.x+14,ty,15,TEXTO); ty+=19; }
+        texto("E: aceitar     (é só sair de perto para recusar)",r.x+14,ty+3,14,{170,250,180,255});
+    }
+    // Golpes novos esperando a escolha.
+    const auto& novos=Multi::sessao().p[Multi::local()].golpesNovos;
+    if(!novos.empty() && !jogo.morto && !jogo.venceu) {
+        std::string s="Golpe novo: "+std::string(GOLPES[novos.front().golpe].nome)+(novos.size()>1?" (+"+std::to_string(novos.size()-1)+")":"")+"  -  aperte G";
+        float w=larguraDoTexto(s,17)+30;
+        // Embaixo do painel do grupo (as mensagens ficam lá embaixo).
+        int colegas=0;
+        for(int k=0;k<Multi::MAX_JOGADORES;k++) if(k!=Multi::local() && Multi::ocupado(k)) colegas++;
+        Rectangle r={16,240.0f+50*colegas+4,w,32};
+        float pulso=0.7f+0.3f*std::sin(t*5);
+        cartao(r);
+        DrawRectangleRoundedLinesEx(r,0.4f,8,2.0f,multiplicar(OURO,pulso));
+        texto(s,r.x+15,r.y+6,17,multiplicar(OURO,pulso));
+    }
+}
+
+// ---- O painel do grupo (embaixo dos cartões da esquerda) ----
+void painelDoGrupo(const Jogo& jogo) {
+    if(!Multi::ligado()) return;
+    float y=240;
+    for(int k=0;k<Multi::MAX_JOGADORES;k++) {
+        if(k==Multi::local() || !Multi::ocupado(k)) continue;
+        const Jogador& j=Multi::jogadorDe(jogo,k);
+        const Multi::Participante& p=Multi::sessao().p[k];
+        Color cor=paraCor(CORES_DO_JOGADOR[std::clamp(j.cor,0,NUM_CORES_DO_JOGADOR-1)]);
+        Rectangle r={16,y,250,44};
+        cartao(r);
+        DrawCircle((int)r.x+18,(int)r.y+22,7,cor);
+        textoQueCabe(j.nome,r.x+32,r.y+4,16,120,TEXTO);
+        texto("Nv "+std::to_string(j.nivel),r.x+160,r.y+5,14,CIANO);
+        etiquetaDeElemento(j.elemento,r.x+200,r.y+5,10);
+        if(p.caido) texto("CAÍDO",r.x+32,r.y+24,14,PERIGO);
+        else if(!p.conectado) texto("sem conexão",r.x+32,r.y+24,14,APAGADO);
+        else {
+            barra(r.x+32,r.y+27,150,8,j.vida,j.vidaMaxima);
+            if(p.escada) texto("escada",r.x+190,r.y+23,13,CIANO);
+        }
+        y+=50;
+    }
+}
+}  // namespace MultiNaTela
 
 void mapa(const Jogo& jogo) {
     atualizarPosicoesSuaves(jogo);
@@ -2085,12 +2406,16 @@ void mapa(const Jogo& jogo) {
         desenharMonstroNoMapa(jogo,m,px,py);
         CombateNaTela::enfeitesDoMonstro(jogo,i,px,py);   // v1.33: vida e status
     }
+    MultiNaTela::desenharColegas(jogo);   // v1.36: os colegas do multiplayer
     float hx=jogadorSuave.x*TAM, hy=jogadorSuave.y*TAM;
     // v1.33: rolando, o herói fica meio transparente; depois de desmaiar, pisca.
     const Combate::Heroi& heroiEmCombate=Combate::estado().heroi;
     float alfaDoHeroi=heroiEmCombate.rolando>0?0.55f:1.0f;
     if(heroiEmCombate.invencivel>0 && std::fmod(GetTime(),0.2)<0.1) alfaDoHeroi=0.35f;
-    if(jogo.furtivo) {
+    if(Multi::caido(Multi::local())) {
+        MultiNaTela::desenharHeroiNoMapa(jogo,Multi::local(),hx,hy);   // caído (multiplayer)
+        definirCorDoHeroi(paraCor(CORES_DO_JOGADOR[jogo.jogador.cor]));
+    } else if(jogo.furtivo) {
         // Furtivo: o herói fica escuro e meio transparente, sem o brilho da tocha.
         desenharSprite(HEROI,hx+2,hy+1,1.25f,0.55f,0.7f*alfaDoHeroi);
     } else {
@@ -2116,10 +2441,15 @@ void mapa(const Jogo& jogo) {
         Vector2 p=casaNaTela(monstrosSuaves[g.monstro].x+0.5f,monstrosSuaves[g.monstro].y);
         balaozinho(g.texto.substr(0,bytes),p.x,p.y+4-subida,alfa);
     }
+    MultiNaTela::nomesDosColegas(jogo);
+    MultiNaTela::desenharConversas(jogo);
     if(esconderCartoes) return;
     tituloDoTema();
     faixaDeDestaque(jogo);
     hud(jogo);
+    MultiNaTela::painelDoGrupo(jogo);
+    MultiNaTela::avisosDoHeroi(jogo);
+    MultiNaTela::desenharPainel(jogo);
     // v1.33: a barra de golpes e o alvo do mouse.
     if(!jogo.morto && !jogo.venceu) { CombateNaTela::barraDeGolpes(jogo); CombateNaTela::barraDoChefe(jogo); }
     if(mostrarMira && !IsKeyDown(KEY_TAB)) {
@@ -2358,6 +2688,7 @@ void desenharJogo(const Jogo& jogo) {
 // ---------------------------------------------------------------------------
 void efeitoNoMapa(const Jogo& jogo,int efeito,int x,int y,int valor) {
     if(jogo.modoAutomatico) return;
+    RedeMulti::aoEfeito(efeito,x,y,valor);   // v1.36: os convidados também veem
     float px=x*TAM+TAM/2.0f, py=y*TAM+TAM/2.0f;   // em pixels do mapa (a câmera é somada ao desenhar)
     const int MAPA=Efeitos::CAMADA_MAPA;
     switch(efeito) {
@@ -2595,7 +2926,8 @@ void desenharCriacao(const Criacao& c) {
             DrawRectangleRounded({vx+150,r.y+12,40,24},0.4f,6,paraCor(CORES_DO_JOGADOR[c.cor]));
         } else if(i==LINHA_DIFICULDADE) {
             valor=DIFICULDADES[c.dificuldade].nome; corValor=corDaDificuldade(c.dificuldade);
-            if(!dificuldadeLiberada(c.dificuldade)) {   // trancado: nome apagado e um cadeado
+            if(c.dificuldadeDaSala) { valor="a da sala"; corValor=APAGADO; }
+            else if(!dificuldadeLiberada(c.dificuldade)) {   // trancado: nome apagado e um cadeado
                 corValor=APAGADO;
                 float lx=vx+larguraDoTexto(valor,23)+14, ly=r.y+14;
                 DrawRing({lx+8,ly+8},4.5f,7.5f,180,360,12,APAGADO);         // a alça
@@ -2637,6 +2969,7 @@ void desenharCriacao(const Criacao& c) {
     if(c.linha==LINHA_NOME) dica="Digite o nome (até 12 letras). Backspace apaga.";
     else if(c.linha==LINHA_ELEMENTO) dica=resumoDoElemento((Elemento)c.elemento,true);
     else if(c.linha==LINHA_COR) dica="A cor da roupa do seu personagem.";
+    else if(c.linha==LINHA_DIFICULDADE && c.dificuldadeDaSala) dica="No multiplayer, quem cria a sala escolhe a dificuldade.";
     else if(c.linha==LINHA_DIFICULDADE) dica = dificuldadeLiberada(c.dificuldade) ? DIFICULDADES[c.dificuldade].descricao
                                                 : "Trancado: vença o Difícil para liberar o modo Impossível.";
     else if(c.linha>=LINHA_FORCA && c.linha<=LINHA_AGILIDADE) dica=EFEITOS_DOS_ATRIBUTOS[c.linha-LINHA_FORCA];
@@ -3760,9 +4093,16 @@ void desenharResumoDoFim(const Jogo& jogo) {
               i==jogo.posicaoNoRanking?OURO:Color{170,182,205,255});
     }
     Rectangle b1={960,700,380,56}, b2={960,770,380,56};
-    painel(b1,{70,56,20,255},OURO); textoCentro("N: nova partida",b1.x+190,b1.y+14,24,OURO);
-    painel(b2,{24,32,50,255},{70,85,110,255}); textoCentro("Q: menu principal",b2.x+190,b2.y+14,24,TEXTO);
-    registrarAtalho(b1,'n'); registrarAtalho(b2,'q');
+    if(Multi::ligado()) {
+        // Multiplayer: a sala acabou para todos; uma partida nova é uma sala nova.
+        textoCentro("A partida do grupo acabou.",b1.x+190,b1.y+16,20,APAGADO);
+        painel(b2,{70,56,20,255},OURO); textoCentro("Q: menu principal",b2.x+190,b2.y+14,24,OURO);
+        registrarAtalho(b2,'q');
+    } else {
+        painel(b1,{70,56,20,255},OURO); textoCentro("N: nova partida",b1.x+190,b1.y+14,24,OURO);
+        painel(b2,{24,32,50,255},{70,85,110,255}); textoCentro("Q: menu principal",b2.x+190,b2.y+14,24,TEXTO);
+        registrarAtalho(b1,'n'); registrarAtalho(b2,'q');
+    }
     Medalhas::desenharBalao();
 }
 
@@ -4029,6 +4369,9 @@ void engolirTeclas(const Jogo& jogo) {
 void mostrarFala(const Jogo& jogo,int indice,const std::vector<std::string>& linhas) {
     const Andar& andar=andarAtual(jogo);
     if(indice<0 || indice>=andar.numNpcs) return;
+    // v1.36: no multiplayer a conversa vira balões em cima do NPC (e do herói
+    // que conversa), sem parar o jogo de ninguém.
+    if(Multi::ligado()) { RedeMulti::balaoDoNpc(indice,Multi::ativo(),linhas); return; }
     const Npc& npc=andar.npcs[indice];
     std::string nome=FICHAS_DOS_NPCS[npc.tipo].nome;
     nome=nome.substr(0,nome.find(','));
@@ -4078,7 +4421,7 @@ bool pulouACena() {
 }
 }
 
-void cenaDaCorneta(const Jogo& jogo,int indice,bool primeira) {
+static void cenaDaCornetaAqui(const Jogo& jogo,int indice,bool primeira) {
     const Andar& a=andarAtual(jogo);
     if(indice<0 || indice>=a.numMonstros) return;
     const Monstro& g=a.monstros[indice];
@@ -4140,7 +4483,7 @@ void cenaDaCorneta(const Jogo& jogo,int indice,bool primeira) {
     esconderCartoes=false;
 }
 
-void cenaDoChefe(const Jogo& jogo,int indice,const std::vector<std::string>& falas,bool primeira) {
+static void cenaDoChefeAqui(const Jogo& jogo,int indice,const std::vector<std::string>& falas,bool primeira) {
     const Andar& a=andarAtual(jogo);
     if(indice<0 || indice>=a.numMonstros) return;
     esconderCartoes=true;
@@ -4230,7 +4573,7 @@ void cenaDoChefe(const Jogo& jogo,int indice,const std::vector<std::string>& fal
 // câmera vai até o mini-chefe, ele acorda (maior, com um brilho), os 2
 // ajudantes acordam com um "!" (os esqueletos saem da terra), aparece o nome
 // dele num cartaz e ele fala. Na volta (depois de perder), a cena é curta.
-void cenaDoMiniChefe(const Jogo& jogo,int indice,bool primeira) {
+static void cenaDoMiniChefeAqui(const Jogo& jogo,int indice,bool primeira) {
     const Andar& a=andarAtual(jogo);
     if(indice<0 || indice>=a.numMonstros) return;
     const Monstro& m=a.monstros[indice];
@@ -4588,7 +4931,7 @@ void mostrarHistoria(const Jogo& jogo,const std::vector<std::string>& linhas) {
     },"Esc: pular a história");
 }
 
-void mostrarFinal(const Jogo& jogo,const std::vector<std::string>& linhas) {
+static void mostrarFinalAqui(const Jogo& jogo,const std::vector<std::string>& linhas) {
     definirCorDoHeroi(paraCor(CORES_DO_JOGADOR[jogo.jogador.cor]));
     tocarMusica(MUSICA_FINAL);
     tocarAmbiente(SEM_AMBIENTE);
@@ -4598,3 +4941,145 @@ void mostrarFinal(const Jogo& jogo,const std::vector<std::string>& linhas) {
 
 // v1.33: para o main.cpp (mira do mouse).
 Vector2 mouseNoMapa() { return mouseNoMapaAgora(); }
+
+// =============================================================================
+// v1.36: O MULTIPLAYER (o que a lógica e a rede chamam)
+// =============================================================================
+void mostrarBaloesDoNpc(const Jogo& jogo,int npc,int heroi,const std::vector<std::string>& linhas) {
+    MultiNaTela::Conversa c;
+    c.npc=npc; c.heroi=heroi; c.andar=jogo.andar;
+    c.falas=MultiNaTela::emFalas(linhas);
+    c.inicio=GetTime();
+    // A mesma pessoa falando de novo: a conversa nova substitui a antiga.
+    auto& v=MultiNaTela::conversas;
+    v.erase(std::remove_if(v.begin(),v.end(),[&](const MultiNaTela::Conversa& x){ return x.npc==npc; }),v.end());
+    if(!c.falas.empty()) v.push_back(c);
+    const Andar& a=andarAtual(jogo);
+    if(npc>=0 && npc<a.numNpcs) tocarVoz(vozDoNpc(a.npcs[npc].tipo),0);
+}
+void abrirPainelDeEscolha(int npc,const std::string& titulo,const std::vector<std::string>& opcoes,
+                          const std::vector<std::string>& descricoes) {
+    MultiNaTela::painel.aberto=!opcoes.empty();
+    MultiNaTela::painel.npc=npc;
+    MultiNaTela::painel.titulo=titulo;
+    MultiNaTela::painel.opcoes=opcoes;
+    MultiNaTela::painel.descricoes=descricoes;
+    tocarSom(SOM_MENU);
+}
+// A tecla (ou o clique) é uma resposta ao painel? Devolve a opção escolhida
+// (e fecha o painel), -1 se a tecla não é do painel.
+int respostaDoPainel(int tecla) {
+    MultiNaTela::Painel& p=MultiNaTela::painel;
+    if(!p.aberto) return -1;
+    int n=(int)p.opcoes.size(), escolha=-1;
+    if(tecla>='1' && tecla<'1'+n) escolha=tecla-'1';
+    if(tecla>=MultiNaTela::TECLA_DO_PAINEL && tecla<MultiNaTela::TECLA_DO_PAINEL+n) escolha=tecla-MultiNaTela::TECLA_DO_PAINEL;
+    if(tecla==TECLA_ESC) escolha=n-1;   // Esc: a última opção ("Agora não")
+    if(escolha<0) return -1;
+    p.aberto=false;
+    tocarSom(SOM_MENU);
+    return escolha;
+}
+int npcDoPainel() { return MultiNaTela::painel.aberto?MultiNaTela::painel.npc:-1; }
+int especialPertoDoHeroi(const Jogo& jogo) { return MultiNaTela::especialPerto(jogo); }
+int colegaCaidoPerto(const Jogo& jogo) { return MultiNaTela::caidoPerto(jogo); }
+
+void escolhaSemPausa(const Jogo&,int npc,const std::string& titulo,const std::vector<std::string>& opcoes,
+                     const std::vector<std::string>& descricoes) {
+    RedeMulti::escolhaParaOAtivo(npc,titulo,opcoes,descricoes);
+}
+void abrirLojaSemPausa(Jogo& jogo,int npc) {
+    const Andar& a=andarAtual(jogo);
+    if(npc<0 || npc>=a.numNpcs) return;
+    // De outro computador: a loja abre lá. Daqui: abre aqui mesmo (no
+    // multiplayer o mundo continua andando por baixo).
+    if(!RedeMulti::lojaParaOAtivo(npc)) abrirLoja(jogo,andarAtual(jogo).npcs[npc]);
+}
+
+// ---- As cenas que param todo mundo ----
+// O anfitrião manda a cena para os convidados quando ela começa e, quando a
+// dele termina, espera os outros (o jogo de todos fica parado até lá). O
+// convidado toca a mesma cena e avisa que terminou.
+namespace {
+enum TipoDeCena { CENA_CORNETA=1, CENA_CHEFE, CENA_MINI_CHEFE, CENA_FINAL };
+std::vector<uint8_t> embalarCena(int tipo,int indice,bool primeira,const std::vector<std::string>& linhas) {
+    std::vector<uint8_t> b;
+    auto i32=[&](int v){ for(int k=0;k<4;k++) b.push_back((uint8_t)((uint32_t)v>>(8*k))); };
+    i32(tipo); i32(indice); i32(primeira?1:0); i32((int)linhas.size());
+    for(const std::string& l:linhas) { i32((int)l.size()); b.insert(b.end(),l.begin(),l.end()); }
+    return b;
+}
+// Depois da cena: o anfitrião espera os outros; o convidado espera o anfitrião.
+void esperarOsColegas(const Jogo& jogo) {
+    RedeMulti::cenaTerminou();
+    int prontos=0,total=0;
+    while(!WindowShouldClose() && RedeMulti::esperandoCena(prontos,total)) {
+        Ui::iniciarQuadro();
+        mapa(jogo);
+        DrawRectangle(0,0,Ui::LARGURA,Ui::ALTURA,{0,0,0,110});
+        std::string s=RedeMulti::anfitriao()?"Esperando os colegas terminarem a cena ("+std::to_string(prontos)+"/"+std::to_string(total)+")..."
+                                            :"Esperando os colegas terminarem a cena...";
+        textoCentro(s,Ui::LARGURA/2.0f,Ui::ALTURA/2.0f-14,26,CIANO);
+        Ui::terminarQuadro();
+    }
+}
+struct CenaParaTodos {
+    const Jogo& jogo;
+    bool rede;
+    // A cena pode ter começado com o herói de um convidado ativo (foi ele que
+    // achou o chefe): na tela do anfitrião, ela aparece com o herói dele.
+    Multi::Como local;
+    CenaParaTodos(const Jogo& j,int tipo,int indice,bool primeira,const std::vector<std::string>& linhas={})
+        : jogo(j), rede(RedeMulti::papel()!=RedeMulti::SOLO), local(const_cast<Jogo&>(j),Multi::local()) {
+        if(RedeMulti::anfitriao()) RedeMulti::cenaComecou(embalarCena(tipo,indice,primeira,linhas));
+    }
+    ~CenaParaTodos() { if(rede) esperarOsColegas(jogo); }
+};
+}
+
+void cenaDaCorneta(const Jogo& jogo,int indice,bool primeira) {
+    CenaParaTodos c(jogo,CENA_CORNETA,indice,primeira);
+    cenaDaCornetaAqui(jogo,indice,primeira);
+}
+void cenaDoChefe(const Jogo& jogo,int indice,const std::vector<std::string>& falas,bool primeira) {
+    CenaParaTodos c(jogo,CENA_CHEFE,indice,primeira,falas);
+    cenaDoChefeAqui(jogo,indice,falas,primeira);
+}
+void cenaDoMiniChefe(const Jogo& jogo,int indice,bool primeira) {
+    CenaParaTodos c(jogo,CENA_MINI_CHEFE,indice,primeira);
+    cenaDoMiniChefeAqui(jogo,indice,primeira);
+}
+void mostrarFinal(const Jogo& jogo,const std::vector<std::string>& linhas) {
+    CenaParaTodos c(jogo,CENA_FINAL,0,false,linhas);
+    mostrarFinalAqui(jogo,linhas);
+}
+
+// O convidado recebeu uma cena do anfitrião.
+void tocarCenaDoMultiplayer(const Jogo& jogo,const std::vector<uint8_t>& b) {
+    size_t i=0;
+    bool ok=true;
+    auto i32=[&]()->int{
+        if(i+4>b.size()) { ok=false; return 0; }
+        uint32_t v=0; for(int k=0;k<4;k++) v|=(uint32_t)b[i+k]<<(8*k);
+        i+=4; return (int)v;
+    };
+    int tipo=i32(), indice=i32();
+    bool primeira=i32()!=0;
+    int n=i32();
+    std::vector<std::string> linhas;
+    for(int k=0;k<n && ok && k<400;k++) {
+        int t=i32();
+        if(!ok || t<0 || i+(size_t)t>b.size()) { ok=false; break; }
+        linhas.emplace_back((const char*)b.data()+i,(size_t)t);
+        i+=(size_t)t;
+    }
+    const Andar& a=andarAtual(jogo);
+    if(!ok || (tipo!=CENA_FINAL && (indice<0 || indice>=a.numMonstros))) { RedeMulti::cenaTerminou(); return; }
+    switch(tipo) {
+        case CENA_CORNETA: cenaDaCorneta(jogo,indice,primeira); break;
+        case CENA_CHEFE: cenaDoChefe(jogo,indice,linhas,primeira); break;
+        case CENA_MINI_CHEFE: cenaDoMiniChefe(jogo,indice,primeira); break;
+        case CENA_FINAL: mostrarFinal(jogo,linhas); break;
+        default: RedeMulti::cenaTerminou(); break;
+    }
+}

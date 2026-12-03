@@ -32,6 +32,10 @@ const int MAX_PROJETEIS = 48;
 const int MAX_EVENTOS = 64;
 const float ROLAR_DURACAO = 0.25f, ROLAR_DISTANCIA = 2.6f, ROLAR_RECARGA = 0.9f;
 const float DURACAO_DA_FUMACA = 5.0f;
+// Éter (v1.36): por 10 s os golpes recarregam no dobro da velocidade e o
+// herói leva 40% menos dano dos golpes dos monstros.
+const float DURACAO_DO_ETER = 10.0f;
+const int REDUCAO_DO_ETER = 40;
 // Entre um golpe e outro do herói (qualquer um), um instante: sem isso os 4
 // golpes saíam juntos no mesmo quadro.
 const float INTERVALO_ENTRE_GOLPES = 0.4f;
@@ -65,6 +69,7 @@ struct Heroi {
     float impulso = 0, impX = 0, impY = 0, impVelocidade = 0;
     float invencivel = 0;             // depois de desmaiar
     float escudoErguido = 0;          // golpe Escudo: bloqueia mais (segundos)
+    float eter = 0;                   // Éter: recarga em dobro e menos dano (segundos)
     bool focado = false;              // Foco: o próximo golpe é crítico
     float pocaoCd = 0;
     float levouDano = 0;              // pisca vermelho quando apanha
@@ -84,12 +89,14 @@ struct MonstroEmCombate {
     bool furioso = false;             // o chefe final: bate mais forte e não dorme nem congela;
                                       // o Rei Goblin já chamou o reforço
     bool cascaQuebrada = false;       // o Golem de Magma: virou Fogo (golpes de magma, defesa menor)
+    int ultimoHeroi = 0;              // v1.36: o herói que acertou por último (o XP vai para ele)
 };
 
 // Um golpe que voa.
 struct Projetil {
     bool ativo = false, doMonstro = false;
     int golpe = 0, dono = -1;         // dono: o índice do monstro (-1 = herói)
+    int heroi = 0;                    // v1.36: qual herói atirou (multiplayer)
     float x = 0, y = 0, dx = 1, dy = 0, restante = 0;
 };
 
@@ -102,12 +109,18 @@ enum TipoEvento { EV_NADA, EV_GOLPE, EV_DANO, EV_ERROU, EV_CURA, EV_ROLOU, EV_NI
 struct Evento {
     int id = 0, tipo = EV_NADA, golpe = 0;
     int quem = -1;                    // quem age: -1 herói, i = monstro i
+    int heroi = 0;                    // v1.36: o herói (multiplayer) quando é com o herói
     bool noHeroi = false;             // o dano/erro/status foi no herói
     float x = 0, y = 0, dx = 1, dy = 0, tx = 0, ty = 0;   // onde, direção, alvo
     int valor = 0, efic = 2;          // dano, cura, nível ou status; eficácia
     bool critico = false;
-    const char* fala = nullptr;       // EV_FALA: o texto (sempre um texto fixo do programa)
+    int fala = -1;                    // EV_FALA: o texto em FALAS_DOS_CHEFES (v1.36: um número, que vai pela rede)
 };
+
+// As falas dos chefes na luta (EV_FALA).
+enum FalaDoChefe { FALA_FURIA_DO_CHEFE, FALA_MAIS_GUARDAS, FALA_CASCA_PARTIU, FALA_FILHOTES, FALA_LEVANTA_SERVO,
+                   NUM_FALAS_DOS_CHEFES };
+extern const char* const FALAS_DOS_CHEFES[NUM_FALAS_DOS_CHEFES];
 
 struct Estado {
     int andarDoEstado = -1;           // muda de andar: monstros e projéteis zeram
@@ -135,7 +148,16 @@ void reiniciar(Jogo& jogo);
 
 // Depois de um desmaio (na luta, na lava ou numa armadilha): o combate
 // recomeça do zero, com o golpe escolhido e 2 s de invencibilidade.
+// (No multiplayer não faz nada: quem cai fica no chão, ver multi.h.)
 void depoisDoDesmaio(Jogo& jogo);
+// v1.36 (multiplayer): só o mundo (monstros, projéteis, chefes) recomeça; o
+// herói ativo fica como está.
+void reiniciarMundo(Jogo& jogo);
+// v1.36: o herói ativo recomeça (efeitos e recargas zerados, na casa dele,
+// com o mesmo golpe escolhido) e fica "invencivel" segundos sem apanhar.
+void reiniciarHeroi(Jogo& jogo, float invencivel);
+// v1.36: o herói ativo caiu (multiplayer): perde os efeitos e o empurrão.
+void heroiNoChao(Jogo& jogo);
 
 // Um passo do combate (o jogo chama em avancarTempo, com o tempo que passou).
 void atualizar(Jogo& jogo, int ms);
@@ -174,7 +196,8 @@ float fatorDeVelocidade(const Jogo& jogo);   // paralisado: metade
 
 // Itens: poção (cura o status), Antídoto, Éter e Bomba de Fumaça.
 bool curarStatusDoHeroi(Jogo& jogo);
-void recarregarGolpes(Jogo& jogo);
+void recarregarGolpes(Jogo& jogo);   // a fonte, a curandeira: todos os golpes prontos
+void beberEter(Jogo& jogo);          // golpes prontos e DURACAO_DO_ETER de recarga em dobro e escudo
 void bombaDeFumaca(Jogo& jogo);
 
 // ---- Para os monstros (monstros.cpp) --------------------------------------------

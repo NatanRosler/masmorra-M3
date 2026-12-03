@@ -7,6 +7,8 @@
 #include "sala_do_chefe.h"
 #include "dificuldade.h"
 #include "som.h"
+#include "multi.h"
+#include "monstros.h"
 
 #include <cstdio>
 #include <cstring>
@@ -15,6 +17,9 @@
 
 const char* ARQUIVO_DO_SAVE = "save.dat";
 static const char* ARQUIVO_TEMPORARIO = "save.tmp";
+// v1.36: o save do multiplayer (do anfitrião) fica separado do solo.
+const char* ARQUIVO_DO_MULTIPLAYER = "multiplayer.dat";
+static const char* TEMPORARIO_DO_MULTIPLAYER = "multiplayer.tmp";
 
 // Muda quando o formato do arquivo mudar.
 // Versão 2 (v1.13): salas especiais.
@@ -294,12 +299,48 @@ static void lerAndar(Leitor& l, Andar& a, int versao) {
 // =============================================================================
 // SALVAR
 // =============================================================================
+// v1.36: os colegas do multiplayer (os que estão na sala e os que saíram) e a
+// vida dos monstros do grupo, no fim do save do anfitrião.
+static void gravarColega(Gravador& g, const Jogador& j, const std::vector<Multi::Participante::GolpeNovo>& novos) {
+    gravarJogador(g, j);
+    int n = (int)novos.size();
+    g.bruto(n);
+    for (const auto& x : novos) { g.bruto(x.golpe); g.bruto(x.pergaminho); }
+}
+static void gravarColegas(Gravador& g, const Jogo& jogo) {
+    int porcento = vidaDoGrupoPorcento();
+    g.bruto(porcento);
+    const Multi::Sessao& S = Multi::sessao();
+    int n = (int)S.reservas.size();
+    for (int k = 0; k < Multi::MAX_JOGADORES; k++)
+        if (k != Multi::local() && Multi::ocupado(k)) n++;
+    g.bruto(n);
+    for (int k = 0; k < Multi::MAX_JOGADORES; k++)
+        if (k != Multi::local() && Multi::ocupado(k)) gravarColega(g, Multi::jogadorDe(jogo, k), S.p[k].golpesNovos);
+    for (const Multi::Reserva& r : S.reservas) gravarColega(g, r.vez.jogador, r.golpesNovos);
+}
+
+static bool gravarPartida(const Jogo& jogo, bool multiplayer);
+
 bool salvarPartida(const Jogo& jogo) {
     if (jogo.modoAutomatico || jogo.morto || jogo.venceu) return false;
+    if (Multi::ligado()) {
+        // Multiplayer: só o anfitrião salva (no arquivo dele), com o herói
+        // dele como o principal.
+        if (Multi::sessao().convidado || !podeSalvarMultiplayer()) return false;
+        Multi::Como como(const_cast<Jogo&>(jogo), Multi::local());
+        return gravarPartida(jogo, true);
+    }
+    return gravarPartida(jogo, false);
+}
+
+static bool gravarPartida(const Jogo& jogo, bool multiplayer) {
     Gravador g;
     // Grava num arquivo temporário e só depois troca pelo save de verdade:
     // se o computador desligar no meio, o save antigo continua inteiro.
-    g.arquivo.open(ARQUIVO_TEMPORARIO, std::ios::binary | std::ios::trunc);
+    const char* temporario = multiplayer ? TEMPORARIO_DO_MULTIPLAYER : ARQUIVO_TEMPORARIO;
+    const char* arquivo = multiplayer ? ARQUIVO_DO_MULTIPLAYER : ARQUIVO_DO_SAVE;
+    g.arquivo.open(temporario, std::ios::binary | std::ios::trunc);
     if (!g.arquivo) return false;
 
     // Cabeçalho (também usado pelo "Continuar" do menu para mostrar o resumo).
@@ -337,12 +378,13 @@ bool salvarPartida(const Jogo& jogo) {
     g.bruto(jogo.especiesEnfrentadasNaPartida);        // versão 6 (elemento no bestiário)
     g.bruto(jogo.conquistasDaPartida);                 // versão 9 (conquistas)
     g.bruto(jogo.conquistasNovas);
+    if (multiplayer) gravarColegas(g, jogo);           // v1.36: só no save do multiplayer
     g.arquivo.write(ASSINATURA, sizeof(ASSINATURA));   // marca de fim: o arquivo está completo
     g.arquivo.close();
     if (!g.arquivo) return false;
 
-    std::remove(ARQUIVO_DO_SAVE);   // no Windows, rename não substitui um arquivo existente
-    return std::rename(ARQUIVO_TEMPORARIO, ARQUIVO_DO_SAVE) == 0;
+    std::remove(arquivo);   // no Windows, rename não substitui um arquivo existente
+    return std::rename(temporario, arquivo) == 0;
 }
 
 // =============================================================================
@@ -367,6 +409,8 @@ static bool lerCabecalho(Leitor& l, std::string& nome, int& andar, int& nivel, i
     return l.ok;
 }
 
+static bool lerPartida(Jogo& jogo, const char* arquivo, bool multiplayer);
+
 bool existePartidaSalva(std::string* resumo) {
     Leitor l;
     l.arquivo.open(ARQUIVO_DO_SAVE, std::ios::binary);
@@ -381,9 +425,11 @@ bool existePartidaSalva(std::string* resumo) {
     return true;
 }
 
-bool carregarPartida(Jogo& jogo) {
+bool carregarPartida(Jogo& jogo) { return lerPartida(jogo, ARQUIVO_DO_SAVE, false); }
+
+static bool lerPartida(Jogo& jogo, const char* arquivo, bool multiplayer) {
     Leitor l;
-    l.arquivo.open(ARQUIVO_DO_SAVE, std::ios::binary);
+    l.arquivo.open(arquivo, std::ios::binary);
     if (!l.arquivo) return false;
     std::string nome;
     int andar, nivel, dificuldade, versao;
@@ -431,6 +477,26 @@ bool carregarPartida(Jogo& jogo) {
     jogo.algoz = -1;
     jogo.conquistasNovas = 0;
     if (versao >= 9) { l.bruto(jogo.conquistasDaPartida); l.bruto(jogo.conquistasNovas); }
+    if (multiplayer) {
+        // v1.36: os colegas ficam guardados até cada um entrar de novo (pelo nome).
+        int porcento = l.numero(100, 1000);
+        int n = l.numero(0, 16);
+        Multi::ligar(jogo, 0);
+        definirVidaDoGrupo(nullptr, porcento);
+        for (int i = 0; i < n && l.ok; i++) {
+            Multi::Reserva r;
+            lerJogador(l, r.vez.jogador, versao);
+            int novos = l.numero(0, 16);
+            for (int k = 0; k < novos && l.ok; k++) {
+                Multi::Participante::GolpeNovo g{};
+                l.bruto(g.golpe);
+                l.bruto(g.pergaminho);
+                if (g.golpe >= 0 && g.golpe < NUM_GOLPES) r.golpesNovos.push_back(g);
+            }
+            r.nome = r.vez.jogador.nome;
+            if (l.ok) Multi::sessao().reservas.push_back(r);
+        }
+    }
     char fim[8];
     if (!l.ok || !l.arquivo.read(fim, sizeof(fim))) return false;
     for (int i = 0; i < 8; i++) if (fim[i] != ASSINATURA[i]) return false;
@@ -595,4 +661,37 @@ void definirPartidaEmAndamento(Jogo* jogo) {
 
 void salvarPartidaEmAndamento() {
     if (emAndamento != nullptr) salvarPartida(*emAndamento);
+}
+
+// =============================================================================
+// v1.36: O SAVE DO MULTIPLAYER (do anfitrião)
+// =============================================================================
+static bool salvaMultiplayer = true;
+bool podeSalvarMultiplayer() { return salvaMultiplayer; }
+void permitirSaveDoMultiplayer(bool sim) { salvaMultiplayer = sim; }
+
+bool existeMultiplayerSalvo(std::string* resumo) {
+    Leitor l;
+    l.arquivo.open(ARQUIVO_DO_MULTIPLAYER, std::ios::binary);
+    if (!l.arquivo) return false;
+    std::string nome;
+    int andar, nivel, dificuldade, versao;
+    if (!lerCabecalho(l, nome, andar, nivel, dificuldade, versao) || versao != VERSAO_DO_SAVE) return false;
+    if (resumo) *resumo = "Sala de " + nome + "  ·  Andar " + std::to_string(andar) + "  ·  " + DIFICULDADES[dificuldade].nome;
+    return true;
+}
+
+bool carregarMultiplayer(Jogo& jogo) {
+    if (!lerPartida(jogo, ARQUIVO_DO_MULTIPLAYER, true)) {
+        Multi::desligar();
+        definirVidaDoGrupo(nullptr, 100);
+        return false;
+    }
+    adicionarMensagem(jogo, "A sala salva continua no andar " + std::to_string(jogo.andar) +
+                            ". Cada colega volta para o seu herói entrando com o mesmo nome.", MSG_BOA);
+    return true;
+}
+
+void apagarMultiplayerSalvo() {
+    std::remove(ARQUIVO_DO_MULTIPLAYER);
 }

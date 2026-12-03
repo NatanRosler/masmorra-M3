@@ -1,5 +1,6 @@
 // npcs.cpp
 #include "npcs.h"
+#include "multi.h"
 #include "combate.h"
 #include "tela.h"
 #include "jogo.h"
@@ -263,6 +264,47 @@ static std::string umaDelas(const Jogo& jogo, const std::vector<std::string>& fr
     return frases[(size_t)jogo.passos % frases.size()];
 }
 
+// A resposta ao Tobias (no multiplayer, o painel manda a escolha depois).
+static void respostaDoViajante(Jogo& jogo, int indice, int escolha) {
+    Npc& npc = andarAtual(jogo).npcs[indice];
+    Jogador& j = jogo.jogador;
+    const std::string nome = j.nome;
+    const int PRECO = 30;
+    if (escolha == 0 && j.mochila[I_POCAO_DE_VIDA] <= 0) {
+        adicionarMensagem(jogo, "Você não tem nenhuma Poção de Vida.");
+        return;
+    }
+    if (escolha == 1 && j.moedas < PRECO) {
+        adicionarMensagem(jogo, "Você não tem moedas suficientes (" + std::to_string(j.moedas) + "/" + std::to_string(PRECO) + ").");
+        return;
+    }
+    if (escolha != 0 && escolha != 1) {
+        mostrarFala(jogo, indice, { "\"Tudo bem... eu espero aqui. Não tenho para onde ir mesmo.\"" });
+        return;
+    }
+    if (escolha == 0) j.mochila[I_POCAO_DE_VIDA]--;
+    else j.moedas -= PRECO;
+    npc.conversou = true;
+    tocarSom(SOM_ITEM);
+    mostrarFala(jogo, indice, {
+        "\"Muito obrigado, " + nome + "! Tome, é seu. Brilha bonito, não é?\"",
+        "",
+        "\"E se um dia você achar a saída... volta para me buscar?\"",
+    });
+    adicionarMensagem(jogo, "Tobias te deu um cristal mágico!", MSG_BOA);
+    int cristais[4] = { I_CRISTAL_DE_VIDA, I_CRISTAL_DE_FORCA, I_CRISTAL_DE_FERRO, I_PENA_DO_VENTO };
+    absorverCristal(jogo, cristais[sortear(jogo.sorte, 0, 3)]);
+}
+
+void responderAoNpc(Jogo& jogo, int indice, int escolha) {
+    Andar& andar = andarAtual(jogo);
+    if (indice < 0 || indice >= andar.numNpcs) return;
+    const Npc& npc = andar.npcs[indice];
+    // Só vale perto dele (quem se afastou desistiu da conversa).
+    if (std::abs(npc.x - jogo.jogador.x) > 2 || std::abs(npc.y - jogo.jogador.y) > 2) return;
+    if (npc.tipo == NPC_VIAJANTE && !npc.conversou) respostaDoViajante(jogo, indice, escolha);
+}
+
 // AS FALAS
 // Cada linha vazia separa um balão. Linhas entre aspas são da pessoa; com
 // "> " na frente, é o herói respondendo; sem aspas, é a narração da cena.
@@ -319,7 +361,10 @@ void conversarComNpc(Jogo& jogo, int indice) {
             npc.conversou = true;
             if (!jogo.modoAutomatico) mostrarFala(jogo, indice, falas);
         }
-        abrirLoja(jogo, npc);
+        // v1.36: no multiplayer a loja não para o jogo de ninguém (e quem
+        // joga de outro computador abre a loja lá).
+        if (Multi::ligado()) abrirLojaSemPausa(jogo, indice);
+        else abrirLoja(jogo, npc);
         return;
     }
 
@@ -363,31 +408,14 @@ void conversarComNpc(Jogo& jogo, int indice) {
                 "\"" + nome + "! Pensou na minha proposta? Uma Poção de Vida, ou umas moedas, pelo meu cristal.\"",
             });
         }
+        // v1.36: no multiplayer, um painel que não para o jogo (a resposta
+        // chega depois, em responderAoNpc).
+        if (Multi::ligado()) {
+            escolhaSemPausa(jogo, indice, "TOBIAS, O VIAJANTE: o que você faz?", opcoes, descricoes);
+            return;
+        }
         int escolha = escolherEmCaixa(jogo, "TOBIAS, O VIAJANTE: o que você faz?", opcoes, descricoes, 0);
-        if (escolha == 0 && j.mochila[I_POCAO_DE_VIDA] <= 0) {
-            adicionarMensagem(jogo, "Você não tem nenhuma Poção de Vida.");
-            return;
-        }
-        if (escolha == 1 && j.moedas < PRECO) {
-            adicionarMensagem(jogo, "Você não tem moedas suficientes (" + std::to_string(j.moedas) + "/" + std::to_string(PRECO) + ").");
-            return;
-        }
-        if (escolha != 0 && escolha != 1) {
-            mostrarFala(jogo, indice, { "\"Tudo bem... eu espero aqui. Não tenho para onde ir mesmo.\"" });
-            return;
-        }
-        if (escolha == 0) j.mochila[I_POCAO_DE_VIDA]--;
-        else j.moedas -= PRECO;
-        npc.conversou = true;
-        tocarSom(SOM_ITEM);
-        mostrarFala(jogo, indice, {
-            "\"Muito obrigado, " + nome + "! Tome, é seu. Brilha bonito, não é?\"",
-            "",
-            "\"E se um dia você achar a saída... volta para me buscar?\"",
-        });
-        adicionarMensagem(jogo, "Tobias te deu um cristal mágico!", MSG_BOA);
-        int cristais[4] = { I_CRISTAL_DE_VIDA, I_CRISTAL_DE_FORCA, I_CRISTAL_DE_FERRO, I_PENA_DO_VENTO };
-        absorverCristal(jogo, cristais[sortear(jogo.sorte, 0, 3)]);
+        respostaDoViajante(jogo, indice, escolha);
         return;
     }
 

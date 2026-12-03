@@ -1,5 +1,7 @@
 #include "conquistas.h"
 #include "jogo.h"
+#include "multi.h"
+#include <algorithm>
 #include "npcs.h"
 #include "salas.h"
 #include "golpes.h"
@@ -67,6 +69,13 @@ bool novaNaPartida(const Jogo& jogo, int id) { return (jogo.conquistasNovas >> i
 
 void ganharConquista(Jogo& jogo, int id) {
     if (jogo.modoAutomatico || id < 0 || id >= NUM_CONQUISTAS) return;
+    // v1.36 (multiplayer): a conquista de quem joga de outro computador vai
+    // para lá (cada computador guarda as suas).
+    if (Multi::ativoRemoto()) {
+        auto& novas = Multi::sessao().p[Multi::ativo()].conquistasNovas;
+        if (std::find(novas.begin(), novas.end(), id) == novas.end()) novas.push_back(id);
+        return;
+    }
     jogo.conquistasDaPartida |= 1u << id;
     if (ganhas[id]) return;   // já tinha de outra partida: só marca na desta
     ganhas[id] = true;

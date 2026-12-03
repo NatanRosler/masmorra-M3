@@ -28,7 +28,7 @@ constexpr Sock invalido = -1;
 #endif
 constexpr int PORTA_TCP = 27855,   // porta que o host abre
     PORTA_BUSCA = 27856,           // v1.31: porta UDP onde o host responde "tem sala aqui"
-    LIMITE = 32768;                // tamanho máximo de uma mensagem (bytes)
+    LIMITE = 1 << 20;              // tamanho máximo de uma mensagem (v1.36: 1 MB; o andar inteiro cabe)
 
 // Liga a rede ao criar e desliga ao destruir (o Windows exige WSAStartup).
 struct Sistema {

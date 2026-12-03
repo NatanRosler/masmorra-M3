@@ -1,4 +1,5 @@
 #include "visual.h"
+#include "rede_multi.h"
 #include "efeitos.h"
 #include "opcoes.h"
 #include "salas_sprites.h"
@@ -151,6 +152,9 @@ void terminarZoom() {
 void terminarQuadro() {
     Efeitos::desenharSobreposicoes();   // piscada, escurecimento, botão apertado
     EndMode2D(); EndDrawing();
+    // v1.36: a cada quadro, a rede do multiplayer (o mundo continua andando
+    // mesmo com uma tela por cima, como a mochila).
+    RedeMulti::quadro();
 }
 void recortar(Rectangle r) {
     float e=escala(); Vector2 d=deslocamento();

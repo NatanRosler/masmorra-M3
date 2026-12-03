@@ -61,6 +61,9 @@ void prepararSalaDaLoja(Andar& andar, int numeroDoAndar);
 void colocarNpcs(Andar& andar, int numeroDoAndar, int chegadaX, int chegadaY);
 
 // Índice do NPC em (x, y), ou -1.
+// v1.36 (multiplayer): a escolha que o jogador fez no painel de um NPC (o
+// Tobias) chega depois, por aqui (só vale se ele ainda estiver perto).
+void responderAoNpc(Jogo& jogo, int indice, int escolha);
 int npcEm(const Andar& andar, int x, int y);
 
 // Mostra a conversa e aplica a ajuda do NPC.

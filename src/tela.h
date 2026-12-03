@@ -31,6 +31,12 @@ void desenharAjuda(const Jogo& jogo);
 // gráfica: um balão perto dela no mapa, com o texto aparecendo letra por
 // letra. As linhas vazias separam os "balões" (um parágrafo por vez).
 void mostrarFala(const Jogo& jogo, int npc, const std::vector<std::string>& linhas);
+// v1.36 (multiplayer): sem parar o jogo de ninguém. Um painel com a escolha
+// (a resposta volta em responderAoNpc) e a loja do comerciante "npc" para o
+// herói ativo (na tela dele, se ele joga de outro computador).
+void escolhaSemPausa(const Jogo& jogo, int npc, const std::string& titulo, const std::vector<std::string>& opcoes,
+                     const std::vector<std::string>& descricoes);
+void abrirLojaSemPausa(Jogo& jogo, int npc);
 // A história do começo. Na versão gráfica: tela escura, uma cena para cada
 // parágrafo e o texto aparecendo letra por letra, como alguém contando.
 void mostrarHistoria(const Jogo& jogo, const std::vector<std::string>& linhas);

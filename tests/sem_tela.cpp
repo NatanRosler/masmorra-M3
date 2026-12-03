@@ -75,3 +75,6 @@ void tocarMusica(Musica) {}
 bool alternarSom() { return false; }
 bool somLigado() { return false; }
 void aplicarVolumes() {}
+
+void escolhaSemPausa(const Jogo&, int, const std::string&, const std::vector<std::string>&, const std::vector<std::string>&) {}
+void abrirLojaSemPausa(Jogo&, int) {}

@@ -1,4 +1,4 @@
-> **Novo modo multiplayer beta:** veja [LEIA_MULTIPLAYER.md](LEIA_MULTIPLAYER.md) para instalação, controles, regras e detalhes técnicos. O modo solo continua disponível.
+> **Multiplayer (v1.36):** até 4 jogadores no jogo inteiro do solo (loja, NPCs, salas, chefes), na mesma rede ou pelo Radmin VPN. Veja [LEIA_MULTIPLAYER.md](LEIA_MULTIPLAYER.md) para como jogar, as regras do grupo e os detalhes técnicos.
 
 # MASMORRA
 
@@ -97,7 +97,8 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `src/versao.h` | A versão do jogo, que aparece na tela de início e no título da janela (atualize a cada versão nova) |
 | `src/sala_do_chefe.h/.cpp` | Salas feitas à mão dos mini-chefes e do chefe final: o desenho, onde cabem no andar, a vida e os prêmios (v1.24) |
 | `src/tema.h/.cpp` | Temas dos andares: minas, caverna alagada (poças), cripta (lápides, v1.23), vulcão (lava) e sala do trono |
-| `src/salvar.h/.cpp` | Salvar e continuar a partida (arquivo binário `save.dat`) |
+| `src/salvar.h/.cpp` | Salvar e continuar a partida (arquivo binário `save.dat`; a sala do multiplayer em `multiplayer.dat`, v1.36) |
+| `src/multi.h/.cpp` | Multiplayer (v1.36): os heróis do grupo, a troca do herói ativo, caído e levantar, regras do grupo |
 | `src/loja.h/.cpp` | Moedas e a loja do Garro, o comerciante (comprar e vender) |
 | `src/pontuacao.h/.cpp` | Pontuação, ranking em arquivo (`ranking.txt`) e textos do menu |
 | `src/dificuldade.h/.cpp` | Tabela das dificuldades (Fácil, Médio, Difícil e Impossível, este trancado até vencer o Difícil) |
@@ -105,6 +106,10 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `src/grafico/tela_grafica.cpp` | Desenho do mapa em tela cheia, cartões do canto, bestiário, mochila e o combate no mapa (marcas, números, barra de golpes com recarga, barra do chefe) |
 | `src/grafico/terminal_raylib.cpp` | Teclado, mouse e janela (raylib) |
 | `src/grafico/menu_principal.cpp` | Menu principal e menu de pausa |
+| `src/grafico/multiplayer.cpp` | Menu MULTIPLAYER, lista de salas na rede e sala de espera (v1.36) |
+| `src/grafico/rede_multi.h/.cpp` | A sala do multiplayer: conexão, fotos do mundo, ações dos convidados, cenas para todos (v1.36) |
+| `src/grafico/coop_rede.h/.cpp` | Sockets TCP e UDP (Winsock no Windows) |
+| `src/grafico/caminhada.h` | O andar livre pelo mapa, com deslize nas paredes |
 | `src/grafico/visual.cpp/.h` | Cores, fontes, painéis, barras e o ícone da janela |
 | `src/grafico/icone.rc`, `masmorra.ico` | Ícone do `masmorra.exe` (o baú mímico) |
 | `src/grafico/monstros_sprites.h` | Desenhos do gnomo vigia e da sombra (v1.17) |
@@ -116,6 +121,8 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `src/grafico/icones_elementos.h` | Símbolo de cada um dos 10 elementos (v1.23) |
 | `src/grafico/chefes_sprites.h` | Desenhos dos 4 mini-chefes (o Golem tem 2) (v1.24) |
 | `tests/combate_test.cpp` | Testes do combate de ação no solo (v1.33) e das lutas dos chefes (v1.34) |
+| `tests/multi_test.cpp` | Testes das regras do multiplayer sem rede (v1.36) |
+| `tests/rede_test.cpp` | Teste da rede do multiplayer em dois processos (v1.36, Linux/Mac) |
 | `tests/equilibrio.cpp` | Teste de equilíbrio (v1.35): um bot joga as 13 fases em cada dificuldade e conta onde perde as vidas |
 | `tests/sem_tela.cpp` | Para os testes automáticos: as funções de tela, teclado e som sem fazer nada (sem abrir janela) |
 
@@ -147,7 +154,7 @@ preciso baixar nada.
 É gerado o programa `masmorra`. No Windows ele é **estático**: o `.exe` roda
 em qualquer computador, sem DLLs extras.
 
-O jogo sempre grava os arquivos dele (`save.dat`, `opcoes.txt`, `ranking.txt`,
+O jogo sempre grava os arquivos dele (`save.dat`, `multiplayer.dat`, `opcoes.txt`, `ranking.txt`,
 `bestiario.txt` e `conquistas.txt`) **na pasta onde está o executável**, mesmo quando é aberto
 por um atalho ou por outra pasta.
 

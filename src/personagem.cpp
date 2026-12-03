@@ -46,6 +46,7 @@ void criacaoPadrao(Criacao& c) {
     for (int a = 0; a < NUM_ATRIBUTOS; a++) c.atributos[a] = 0;
     c.pontosLivres = PONTOS_INICIAIS;
     c.linha = LINHA_NOME;
+    c.dificuldadeDaSala = false;
 }
 
 // Muda um atributo em +1 ou -1, respeitando os pontos disponíveis.
@@ -123,7 +124,7 @@ bool criarPersonagem(Criacao& c) {
             continue;
         }
         if (t == TECLA_ENTER) {   // linha "Começar"
-            if (!dificuldadeLiberada(c.dificuldade)) {   // Impossível ainda trancado
+            if (!dificuldadeLiberada(c.dificuldade) && !c.dificuldadeDaSala) {   // Impossível ainda trancado
                 tocarSom(SOM_ERROU);
                 c.linha = LINHA_DIFICULDADE;
                 continue;
@@ -155,7 +156,7 @@ bool criarPersonagem(Criacao& c) {
                 if (mudanca != 0) c.cor = (c.cor + mudanca + NUM_CORES_DO_JOGADOR) % NUM_CORES_DO_JOGADOR;
                 break;
             case LINHA_DIFICULDADE:
-                if (mudanca != 0) c.dificuldade = (c.dificuldade + mudanca + NUM_DIFICULDADES) % NUM_DIFICULDADES;
+                if (mudanca != 0 && !c.dificuldadeDaSala) c.dificuldade = (c.dificuldade + mudanca + NUM_DIFICULDADES) % NUM_DIFICULDADES;
                 break;
             case LINHA_FORCA: case LINHA_CONSTITUICAO: case LINHA_DESTREZA: case LINHA_AGILIDADE:
                 if (mudanca != 0) mudarAtributo(c, c.linha - LINHA_FORCA, mudanca);
@@ -198,6 +199,13 @@ static void gastarPonto(Jogador& j, int atributo) {
     tocarSom(SOM_PONTO);
     recalcularAtributos(j);
     j.vida += j.vidaMaxima - vidaMaximaAntes;
+}
+
+bool gastarPontoDeAtributo(Jogo& jogo, int atributo) {
+    Jogador& j = jogo.jogador;
+    if (atributo < 0 || atributo >= NUM_ATRIBUTOS || j.pontosLivres <= 0) return false;
+    gastarPonto(j, atributo);
+    return true;
 }
 
 void ganharPontosDeAtributo(Jogo& jogo, int quantos) {

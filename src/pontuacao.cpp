@@ -5,6 +5,7 @@
 #include "tela.h"
 #include "terminal.h"
 #include "dificuldade.h"
+#include "multi.h"
 
 #include <fstream>
 #include <sstream>
@@ -65,7 +66,11 @@ void registrarNoRanking(Jogo& jogo) {
     if (jogo.rankingRegistrado) return;
     jogo.rankingRegistrado = true;
     // Roguelike: a partida acabou (vitória ou derrota), então o save some.
-    if (!jogo.modoAutomatico) apagarPartidaSalva();
+    // (v1.36: no multiplayer, o save do solo fica; o anfitrião apaga o da sala.)
+    if (!jogo.modoAutomatico) {
+        if (!Multi::ligado()) apagarPartidaSalva();
+        else if (!Multi::sessao().convidado) apagarMultiplayerSalvo();
+    }
     jogo.pontuacaoFinal = calcularPontuacao(jogo);
 
     RegistroRanking novo;
@@ -219,7 +224,7 @@ std::vector<std::string> textoDosItens() {
     return {
         "POÇÕES (uso único)",
         "  Poção de Vida: cura metade da vida   Poção Grande: cura toda a vida",
-        "  Antídoto: tira veneno, fogo e paralisia   Éter: todos os golpes prontos na hora",
+        "  Antídoto: tira veneno, fogo e paralisia   Éter: 10 s de recarga em dobro e escudo",
         "",
         "ARMAS (equipar: + ataque)",
         "  Adaga, Espada Curta, Machado, Espada Longa",

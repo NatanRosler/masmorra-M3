@@ -40,3 +40,17 @@ bool continuarPartida(Jogo& jogo);
 // menu ou cena, ela é salva antes de o programa terminar.
 void definirPartidaEmAndamento(Jogo* jogo);
 void salvarPartidaEmAndamento();
+
+// ---- v1.36: o multiplayer -------------------------------------------------------
+// O anfitrião salva a partida em "multiplayer.dat" (separado do solo), com os
+// heróis dos colegas: quem entrar de novo com o mesmo nome volta para o seu.
+// salvarPartida já grava lá quando o multiplayer está ligado (e no convidado
+// não grava nada).
+extern const char* ARQUIVO_DO_MULTIPLAYER;
+bool existeMultiplayerSalvo(std::string* resumo = nullptr);
+// Carrega (e liga o multiplayer com os colegas guardados, esperando a volta).
+bool carregarMultiplayer(Jogo& jogo);
+void apagarMultiplayerSalvo();
+// Os testes não gravam o save do multiplayer.
+bool podeSalvarMultiplayer();
+void permitirSaveDoMultiplayer(bool sim);

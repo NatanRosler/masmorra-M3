@@ -211,6 +211,7 @@ struct Criacao {
     int atributos[NUM_ATRIBUTOS];
     int pontosLivres;
     int linha;                      // linha selecionada na tela
+    bool dificuldadeDaSala = false; // v1.36: entrando numa sala do multiplayer (a dificuldade é a de quem criou)
 };
 
 // Linhas da tela de criação.
@@ -240,6 +241,9 @@ void ganharPontosDeAtributo(Jogo& jogo, int quantos);
 
 // Tecla C: ficha do personagem, onde se distribuem os pontos livres.
 void abrirFicha(Jogo& jogo);
+// Gasta um ponto livre no atributo (false se não tiver ponto). v1.36: a ficha
+// do multiplayer manda cada ponto como um comando.
+bool gastarPontoDeAtributo(Jogo& jogo, int atributo);
 
 // O jogador desmaiou (na luta ou numa armadilha): gasta uma vida e volta
 // para a entrada do andar. Sem vidas, é o fim do jogo.
@@ -250,6 +254,16 @@ void desmaiar(Jogo& jogo, const std::string& causa);
 void perderVidaNoMapa(Jogo& jogo, int monstro);
 // Um monstro foi derrotado no mapa: experiência, moedas, prêmios e conquistas.
 void monstroDerrotado(Jogo& jogo, Monstro& m);
+
+// v1.36 (multiplayer, multi.h): um herói novo, criado com "criacao", entra na
+// vaga k, perto do herói desta tela (a dificuldade e as vidas são do grupo).
+void entrarNoMultiplayer(Jogo& jogo, int k, const Criacao& criacao);
+// v1.36: põe o herói k numa casa livre perto do herói desta tela (quem volta
+// para o grupo depois de cair da rede).
+void reposicionarNoMultiplayer(Jogo& jogo, int k);
+// v1.36: se ninguém mais está de pé (alguém saiu da sala, por exemplo), o
+// grupo desmaia (gasta uma vida e volta para a entrada do andar).
+void conferirGrupoCaido(Jogo& jogo);
 
 // comMonstros = false serve só para os testes automáticos.
 void iniciarJogo(Jogo& jogo, uint32_t semente, bool comMonstros = true);

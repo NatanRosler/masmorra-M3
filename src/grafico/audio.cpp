@@ -12,6 +12,7 @@
 // -----------------------------------------------------------------------------
 #include "som.h"
 #include "audio.h"
+#include "rede_multi.h"
 #include "opcoes.h"
 #include "raylib.h"
 #include "sintese.h"
@@ -900,6 +901,10 @@ void finalizarAudio() {
 }
 
 void tocarSom(Som som) {
+    // v1.36 (multiplayer): o anfitrião manda o som para os convidados; o som
+    // de um colega longe não toca aqui.
+    RedeMulti::aoTocarSom(som);
+    if (!RedeMulti::tocarAqui(som)) return;
     if (audioPronto && ligado && som >= 0 && som < NUM_SONS) PlaySound(sons[som]);
 }
 

@@ -1,5 +1,6 @@
 // itens.cpp
 #include "itens.h"
+#include "multi.h"
 #include "combate.h"
 #include "som.h"
 #include "tela.h"
@@ -27,7 +28,7 @@ const TipoItem TIPOS_DE_ITEM[NUM_TIPOS_DE_ITEM] = {
       "Tira o veneno, o fogo, a paralisia e a semente (também tira o ataque e a defesa baixos)." },
     { "Éter", "um", '!', { 110, 170, 255 }, POCAO,
       0, false, true,     0, 0, 0, 0,   -1, -1,   2, 13, 10,
-      "Todos os seus golpes ficam prontos na hora (sem esperar a recarga)." },
+      "Todos os golpes ficam prontos e, por 10 segundos, recarregam no dobro da velocidade; um escudo de energia tira 40% do dano que você leva." },
 
     // ---- Armas ------------------------------------------------------------------
     { "Adaga", "uma", ')', { 200, 200, 215 }, ARMA,
@@ -481,7 +482,9 @@ void pegarItensDoChao(Jogo& jogo) {
     // Mochila: cada item tem um máximo, e a mochila toda também.
     if (!cabeNaMochila(j, item.tipo)) {
         bool cheiaDeTudo = j.mochila[item.tipo] < limiteDoItem(j, item.tipo);
-        if (!cheiaDeTudo || jogo.modoAutomatico) {
+        // (No multiplayer, sem a tela: ela pararia o jogo; dá para largar
+        // algo pela mochila e passar de novo por cima.)
+        if (!cheiaDeTudo || jogo.modoAutomatico || Multi::ligado()) {
             adicionarMensagem(jogo, motivoDeNaoCaber(j, item.tipo) + " " +
                                     comMaiusculaInicial(nomeComArtigo(item.tipo)) + " fica no chão.");
             return;
@@ -605,7 +608,7 @@ std::string descricaoDoItem(const Jogador& j, int tipo) {
     return d + " (o último de " + elemento + ").";
 }
 
-static bool ensinarGolpe(Jogo& jogo, int golpe) {
+static bool ensinarGolpe(Jogo& jogo, int golpe, int pergaminho) {
     Jogador& j = jogo.jogador;
     std::string nomeGolpe = GOLPES[golpe].nome;
     for (int s = 0; s < j.numGolpes; s++) {
@@ -615,6 +618,19 @@ static bool ensinarGolpe(Jogo& jogo, int golpe) {
         }
     }
     int lugar = j.numGolpes;
+    // v1.36 (multiplayer): sem tela que pare o jogo. O golpe fica esperando a
+    // escolha (tecla G); se ele não aprender, o pergaminho volta.
+    if (j.numGolpes >= MAX_GOLPES && Multi::ligado()) {
+        auto& fila = Multi::sessao().p[Multi::ativo()].golpesNovos;
+        for (const auto& g : fila)
+            if (g.golpe == golpe) {
+                adicionarMensagem(jogo, nomeGolpe + " já está esperando a sua escolha (tecla G).");
+                return false;
+            }
+        fila.push_back({ golpe, pergaminho });
+        adicionarMensagem(jogo, "Golpe novo: " + nomeGolpe + "! Você já sabe 4: aperte G para escolher se aprende.", MSG_BOA);
+        return true;
+    }
     if (j.numGolpes >= MAX_GOLPES) {
         lugar = escolherGolpeParaEsquecer(jogo, golpe);   // v1.27: tela com os detalhes dos golpes
         if (lugar < 0 || lugar >= j.numGolpes) {
@@ -629,6 +645,37 @@ static bool ensinarGolpe(Jogo& jogo, int golpe) {
     Combate::estado().heroi.recarga[lugar] = 0;   // o golpe novo já vem pronto
     adicionarMensagem(jogo, "Você aprendeu " + nomeGolpe + "!", MSG_BOA);
     return true;
+}
+
+// v1.36 (multiplayer): o jogador escolheu (tecla G) o que fazer com um golpe
+// novo que estava esperando: "lugar" é o golpe que ele esquece (-1 = não
+// aprende; o pergaminho, se veio de um, volta para a mochila).
+void resolverGolpeNovo(Jogo& jogo, int golpe, int lugar) {
+    if (!Multi::ligado()) return;
+    auto& fila = Multi::sessao().p[Multi::ativo()].golpesNovos;
+    int k = -1;
+    for (int i = 0; i < (int)fila.size(); i++)
+        if (fila[i].golpe == golpe) k = i;
+    if (k < 0) return;
+    int pergaminho = fila[k].pergaminho;
+    fila.erase(fila.begin() + k);
+    Jogador& j = jogo.jogador;
+    std::string nome = GOLPES[golpe].nome;
+    for (int s = 0; s < j.numGolpes; s++)
+        if (j.golpes[s] == golpe) return;   // (já aprendeu por outro caminho)
+    if (lugar < 0 || lugar >= j.numGolpes) {
+        if (pergaminho >= 0) {
+            adicionarMensagem(jogo, "Você não aprendeu " + nome + " e guardou o pergaminho.");
+            guardarOuLargar(jogo, pergaminho);
+        } else {
+            adicionarMensagem(jogo, "Você não aprendeu " + nome + ".");
+        }
+        return;
+    }
+    std::string antigo = GOLPES[j.golpes[lugar]].nome;
+    j.golpes[lugar] = golpe;
+    Combate::estado().heroi.recarga[lugar] = 0;   // o golpe novo já vem pronto
+    adicionarMensagem(jogo, "Você esqueceu " + antigo + " e aprendeu " + nome + "!", MSG_BOA);
 }
 
 bool usarItem(Jogo& jogo, int tipo) {
@@ -650,7 +697,7 @@ bool usarItem(Jogo& jogo, int tipo) {
                 adicionarMensagem(jogo, "Você já sabe todos os golpes de " + std::string(NOMES_DOS_ELEMENTOS[e]) + ".");
                 return false;
             }
-            if (!ensinarGolpe(jogo, golpe)) return false;
+            if (!ensinarGolpe(jogo, golpe, tipo)) return false;
             j.mochila[tipo]--;
             return true;
         }
@@ -695,10 +742,11 @@ bool usarItem(Jogo& jogo, int tipo) {
                 adicionarMensagem(jogo, "Você bebe " + nomeComArtigo(tipo) + " e recupera "
                                         + std::to_string(j.vida - antes) + " de vida.");
             } else if (t.recarregaGolpes) {
-                // v1.33: o Éter recarrega todos os golpes na hora.
+                // v1.36: o Éter deixa os golpes prontos e, por 10 s, recarga em
+                // dobro e um escudo que tira 40% do dano.
                 tocarSom(SOM_ETER);
-                Combate::recarregarGolpes(jogo);
-                adicionarMensagem(jogo, "Você bebe " + nomeComArtigo(tipo) + ". Todos os seus golpes estão prontos!");
+                Combate::beberEter(jogo);
+                adicionarMensagem(jogo, "Você bebe " + nomeComArtigo(tipo) + ": golpes prontos, recarga em dobro e um escudo por 10 segundos!");
             } else {
                 // Antídoto: tira o status (e a semente e os golpes que enfraquecem).
                 if (!Combate::curarStatusDoHeroi(jogo)) {

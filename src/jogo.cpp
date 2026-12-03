@@ -15,6 +15,7 @@
 #include "bestiario.h"
 #include "dificuldade.h"
 #include "opcoes.h"
+#include "multi.h"
 #include <algorithm>
 
 Mapa& mapaAtual(Jogo& jogo) {
@@ -99,6 +100,12 @@ void voltarAoComecoDoAndar(Jogo& jogo, int numero) {
 const size_t TAMANHO_DO_HISTORICO = 100;
 
 void adicionarMensagem(Jogo& jogo, const std::string& texto, TipoMensagem tipo) {
+    // v1.36: anúncio do mundo no multiplayer (vai para o registro de todos).
+    if (Multi::ligado() && Multi::paraTodos()) {
+        Multi::mensagemParaTodos(jogo, texto, tipo);
+        return;
+    }
+    if (Multi::ligado()) Multi::guardarParaARede(texto, tipo);
     jogo.mensagensDoTurno.push_back(texto);
     if (tipo > jogo.tipoDoTurno) jogo.tipoDoTurno = tipo;
     jogo.historico.push_back(texto);
@@ -186,6 +193,15 @@ void atualizarVisao(Jogo& jogo) {
         for (int x = 0; x < MAPA_LARGURA; x++) jogo.luzDeTocha[y][x] = brilho(jogo.luz[y][x]) >= LUZ_MINIMA_PARA_VER;
     }
     adicionarLuz(mapa, jx, jy, raioDaLuzDoJogador(jogo), COR_LUZ_JOGADOR, jogo.luz);
+    // v1.36 (multiplayer): os colegas também carregam luz.
+    if (Multi::ligado()) {
+        for (int k = 0; k < Multi::MAX_JOGADORES; k++) {
+            if (k == Multi::ativo() || !Multi::ocupado(k)) continue;
+            const Jogador& c = Multi::jogadorDe(jogo, k);
+            int raio = raioDaLuzDoJogador(jogo) - (jogo.jogador.lanterna ? 2 : 0) + (c.lanterna ? 2 : 0);
+            adicionarLuz(mapa, c.x, c.y, raio, COR_LUZ_JOGADOR, jogo.luz);
+        }
+    }
 
     // 2. Linha de visão (também usada pelos monstros para "ver" o jogador).
     calcularCampoDeVisao(mapa, jx, jy, ALCANCE_DA_VISAO, jogo.linhaDeVisao);
@@ -202,6 +218,19 @@ void atualizarVisao(Jogo& jogo) {
     }
     jogo.visivel[jy][jx] = true;
     andar.descoberto[jy][jx] = true;
+    // v1.36 (multiplayer): cada um vê também o que os colegas veem (a linha de
+    // visão deles, iluminada).
+    if (Multi::ligado()) {
+        for (int k = 0; k < Multi::MAX_JOGADORES; k++) {
+            if (k == Multi::ativo() || !Multi::ocupado(k)) continue;
+            const Multi::Vez& v = Multi::vezGuardada(k);
+            for (int y = 0; y < MAPA_ALTURA; y++)
+                for (int x = 0; x < MAPA_LARGURA; x++)
+                    if (v.linhaDeVisao[y][x] && brilho(jogo.luz[y][x]) >= LUZ_MINIMA_PARA_VER) jogo.visivel[y][x] = true;
+            const Jogador& c = v.jogador;
+            if (dentroDoMapa(c.x, c.y)) jogo.visivel[c.y][c.x] = true;
+        }
+    }
 
     // Itens vistos ficam na memória do mapa.
     for (int i = 0; i < andar.numItens; i++) {
@@ -242,14 +271,27 @@ static void deixarCheiro(Jogo& jogo) {
 // -----------------------------------------------------------------------------
 // ANDARES
 // -----------------------------------------------------------------------------
+static void casasPerto(const Andar& andar, int x0, int y0, int quantas, int xs[], int ys[]);
+static void desmaioDoGrupo(Jogo& jogo, const std::string& causa);
+
 // Leva o jogador para outro andar. Quem desce chega na frente da escada que
 // sobe do novo andar; quem sobe chega na frente da escada que desce.
+// v1.36: no multiplayer o grupo vai junto (ver grupoNaEscada).
 static void irParaAndar(Jogo& jogo, int novoAndar) {
     bool descendo = novoAndar > jogo.andar;
     tocarSom(SOM_ESCADA);
     // A chave só abre a porta do próprio andar: ela fica guardada aqui e
-    // volta para a mochila se o jogador voltar.
+    // volta para a mochila se o jogador voltar. (Multiplayer: as chaves de
+    // todos ficam guardadas juntas; quem voltar primeiro leva.)
     Jogador& j = jogo.jogador;
+    if (Multi::ligado()) {
+        for (int k = 0; k < Multi::MAX_JOGADORES; k++) {
+            if (k == Multi::ativo() || !Multi::ocupado(k)) continue;
+            Jogador& c = Multi::jogadorDe(jogo, k);
+            j.mochila[I_CHAVE] += c.mochila[I_CHAVE];
+            c.mochila[I_CHAVE] = 0;
+        }
+    }
     int andarAnterior = jogo.andar;
     andarAtual(jogo).chavesGuardadas = j.mochila[I_CHAVE];
     Andar& destino = prepararAndar(jogo, novoAndar);
@@ -283,8 +325,110 @@ static void irParaAndar(Jogo& jogo, int novoAndar) {
         // (Na versão gráfica o nome também aparece grande no meio do mapa.)
         adicionarMensagem(jogo, std::string(f.nome) + ": " + f.frase);
     }
+    // v1.36: os colegas chegam junto, nas casas livres mais perto.
+    if (Multi::ligado()) {
+        Multi::sessao().p[Multi::ativo()].escada = 0;
+        int xs[Multi::MAX_JOGADORES], ys[Multi::MAX_JOGADORES];
+        casasPerto(destino, j.x, j.y, Multi::MAX_JOGADORES, xs, ys);
+        int n = 1;   // a 1a casa é a de quem entrou na escada
+        std::string mensagem = descendo ? "Você desce para o andar " + std::to_string(novoAndar) + "."
+                                        : "Você sobe para o andar " + std::to_string(novoAndar) + ".";
+        int quem = Multi::ativo();
+        for (int k = 0; k < Multi::MAX_JOGADORES; k++) {
+            if (k == quem || !Multi::ocupado(k)) continue;
+            Multi::Como como(jogo, k);
+            Multi::sessao().p[k].escada = 0;
+            jogo.jogador.x = xs[n];
+            jogo.jogador.y = ys[n];
+            n++;
+            jogo.descansando = false;
+            jogo.esperaDoJogadorMs = 0;
+            adicionarMensagem(jogo, mensagem);
+        }
+        Multi::atualizarVisaoDeTodos(jogo);
+    }
     // Salva sozinho a cada andar novo (se o jogo fechar de repente, perde pouco).
     salvarPartida(jogo);
+}
+
+// O jogador começa no nível 5 com uma adaga. As vidas e as poções
+// dependem da dificuldade (ver aplicarCriacao).
+static void jogadorInicial(Jogador& j) {
+    for (int i = 0; i < NUM_TIPOS_DE_ITEM; i++) j.mochila[i] = 0;
+    j.arma = &TIPOS_DE_ITEM[I_ADAGA];
+    j.escudo = nullptr;
+    j.bonusVida = j.bonusAtaque = j.bonusDefesa = j.bonusVelocidade = 0;
+    j.moedas = 0;
+    j.mochilaDeCouro = false;
+    j.lanterna = false;
+    j.nivel = NIVEL_INICIAL;
+    j.experiencia = experienciaParaNivel(NIVEL_INICIAL);
+}
+
+void entrarNoMultiplayer(Jogo& jogo, int k, const Criacao& criacao) {
+    const Jogador& anfitriao = Multi::jogadorDe(jogo, Multi::local());
+    int x0 = anfitriao.x, y0 = anfitriao.y, vidas = anfitriao.vidas;
+    std::string nome = criacao.nome.empty() ? "Aventureiro" : criacao.nome;
+    // Uma casa livre perto do anfitrião, sem outro herói em cima.
+    int xs[Multi::MAX_JOGADORES + 1], ys[Multi::MAX_JOGADORES + 1];
+    casasPerto(andarAtual(jogo), x0, y0, Multi::MAX_JOGADORES + 1, xs, ys);
+    int x = xs[0], y = ys[0];
+    for (int q = 0; q <= Multi::MAX_JOGADORES; q++)
+        if (!Multi::heroiNaCasa(jogo, xs[q], ys[q])) { x = xs[q]; y = ys[q]; break; }
+    bool remoto = Multi::sessao().p[k].remoto;
+    Multi::sessao().p[k] = Multi::Participante();
+    Multi::sessao().p[k].ocupado = true;
+    Multi::sessao().p[k].remoto = remoto;
+    {
+        Multi::Como como(jogo, k);
+        Jogador& j = jogo.jogador;
+        jogadorInicial(j);
+        Criacao c = criacao;
+        c.dificuldade = nivelDaDificuldade();   // vale a do anfitrião
+        aplicarCriacao(jogo, c);
+        j.vidas = vidas;                        // as vidas são do grupo
+        j.x = x;
+        j.y = y;
+        jogo.esperaDoJogadorMs = 0;
+        jogo.descansando = jogo.furtivo = jogo.furtivoLigado = false;
+        jogo.msDeDescanso = jogo.segundosDeDescanso = 0;
+        jogo.mensagensDoTurno.clear();
+        jogo.historico.clear();
+        jogo.tiposDoHistorico.clear();
+        jogo.tipoDoTurno = MSG_NORMAL;
+        jogo.faixa = "";
+        jogo.faixaAte = 0;
+        jogo.chefeAVista = false;
+        Combate::reiniciarHeroi(jogo, 2.0f);
+        adicionarMensagem(jogo, "Você entra na masmorra com o grupo. Boa sorte, " + nome + "!");
+    }
+    for (int q = 0; q < Multi::MAX_JOGADORES; q++) {
+        if (q == k || !Multi::ocupado(q)) continue;
+        Multi::Como como(jogo, q);
+        adicionarMensagem(jogo, nome + " entrou no grupo!", MSG_BOA);
+    }
+    Multi::atualizarVisaoDeTodos(jogo);
+}
+
+void reposicionarNoMultiplayer(Jogo& jogo, int k) {
+    const Jogador& anfitriao = Multi::jogadorDe(jogo, Multi::local());
+    int xs[Multi::MAX_JOGADORES + 1], ys[Multi::MAX_JOGADORES + 1];
+    casasPerto(andarAtual(jogo), anfitriao.x, anfitriao.y, Multi::MAX_JOGADORES + 1, xs, ys);
+    Jogador& j = Multi::jogadorDe(jogo, k);
+    for (int q = 0; q <= Multi::MAX_JOGADORES; q++)
+        if (!Multi::heroiEm(jogo, xs[q], ys[q], k) && !(xs[q] == anfitriao.x && ys[q] == anfitriao.y)) {
+            j.x = xs[q];
+            j.y = ys[q];
+            break;
+        }
+    Multi::heroiDe(k).x = (float)j.x;
+    Multi::heroiDe(k).y = (float)j.y;
+}
+
+void conferirGrupoCaido(Jogo& jogo) {
+    if (!Multi::ligado() || jogo.morto || jogo.venceu || Multi::alguemDePe(jogo)) return;
+    if (Multi::quantos() == 0) return;
+    desmaioDoGrupo(jogo, "derrotado nas profundezas");
 }
 
 void iniciarJogo(Jogo& jogo, uint32_t semente, bool comMonstros) {
@@ -299,20 +443,10 @@ void iniciarJogo(Jogo& jogo, uint32_t semente, bool comMonstros) {
     jogo.andar = 1;
     Andar& primeiro = prepararAndar(jogo, 1);
 
-    // O jogador começa no nível 5 com uma adaga. As vidas e as poções
-    // dependem da dificuldade (ver aplicarCriacao).
     Jogador& j = jogo.jogador;
+    jogadorInicial(j);
     j.x = primeiro.escadas.chegadaSobeX;
     j.y = primeiro.escadas.chegadaSobeY;
-    for (int i = 0; i < NUM_TIPOS_DE_ITEM; i++) j.mochila[i] = 0;
-    j.arma = &TIPOS_DE_ITEM[I_ADAGA];
-    j.escudo = nullptr;
-    j.bonusVida = j.bonusAtaque = j.bonusDefesa = j.bonusVelocidade = 0;
-    j.moedas = 0;
-    j.mochilaDeCouro = false;
-    j.lanterna = false;
-    j.nivel = NIVEL_INICIAL;
-    j.experiencia = experienciaParaNivel(NIVEL_INICIAL);
     // Personagem padrão (os testes usam este; o jogo de verdade troca pelo
     // que o jogador criou, com aplicarCriacao).
     Criacao padrao;
@@ -381,8 +515,112 @@ static bool doGrupoDoChefe(const Monstro& m) {
     return m.vivo && (m.guarda || (tipoDe(m).especial & (CHEFE | MINI_CHEFE)));
 }
 
+// Quem caçava (e o grupo do chefe) se recupera e volta a vagar, e o portão
+// da sala do chefe abre de novo (ver desmaiar).
+static void monstrosSeRecuperam(Jogo& jogo) {
+    desistirDaArena(jogo);
+    for (int i = 0; i < andarAtual(jogo).numMonstros; i++) {
+        Monstro& m = andarAtual(jogo).monstros[i];
+        if (!m.vivo || (m.estado != CACANDO && !doGrupoDoChefe(m))) continue;
+        m.vida = vidaMaximaDoMonstro(m);
+        m.estado = VAGANDO;
+        m.turnosDeTregua = 10;
+    }
+    jogo.portaoFechado = false;
+}
+
+// As casas livres mais perto de (x0, y0), em ordem (sem monstro em cima): a
+// 1a é para o herói, as outras para os colegas (multiplayer).
+static void casasPerto(const Andar& andar, int x0, int y0, int quantas, int xs[], int ys[]) {
+    static int distancia[MAPA_ALTURA][MAPA_LARGURA];
+    calcularDistancias(andar.mapa, x0, y0, distancia);
+    for (int k = 0; k < quantas; k++) {
+        int melhorX = x0, melhorY = y0, melhor = 1000000;
+        for (int y = 0; y < MAPA_ALTURA; y++) {
+            for (int x = 0; x < MAPA_LARGURA; x++) {
+                int d = distancia[y][x];
+                if (d == INALCANCAVEL || d >= melhor || monstroEm(andar, x, y) >= 0) continue;
+                if (npcEm(andar, x, y) >= 0 || especialEm(andar, x, y) >= 0) continue;
+                bool usada = false;
+                for (int q = 0; q < k; q++) usada = usada || (xs[q] == x && ys[q] == y);
+                if (usada) continue;
+                melhor = d;
+                melhorX = x;
+                melhorY = y;
+            }
+        }
+        xs[k] = melhorX;
+        ys[k] = melhorY;
+    }
+}
+
+// v1.36 (multiplayer): todos caíram. O grupo gasta uma vida e acorda na
+// entrada do andar (sem vidas, fim de jogo).
+static void desmaioDoGrupo(Jogo& jogo, const std::string& causa) {
+    int vidas = jogo.jogador.vidas - 1;
+    Multi::paraCada(jogo, [&](int) {
+        jogo.jogador.vidas = vidas;
+        jogo.descansando = false;
+    });
+    Multi::sessao().desmaiosDoGrupo++;
+    tocarSom(SOM_DERROTA);
+    if (vidas <= 0) {
+        jogo.morto = true;
+        jogo.causaDaMorte = causa;
+        tocarMusica(SEM_MUSICA);
+        return;
+    }
+    monstrosSeRecuperam(jogo);
+    int xs[Multi::MAX_JOGADORES], ys[Multi::MAX_JOGADORES];
+    const Andar& andar = andarAtual(jogo);
+    casasPerto(andar, andar.escadas.chegadaSobeX, andar.escadas.chegadaSobeY, Multi::MAX_JOGADORES, xs, ys);
+    Combate::reiniciarMundo(jogo);
+    int n = 0;
+    std::string restam = (vidas == 1) ? "Resta 1 vida." : "Restam " + std::to_string(vidas) + " vidas.";
+    Multi::paraCada(jogo, [&](int k) {
+        Multi::Participante& p = Multi::sessao().p[k];
+        p.caido = false;
+        p.resgate = 0;
+        p.escada = 0;
+        Jogador& j = jogo.jogador;
+        j.x = xs[n];
+        j.y = ys[n];
+        n++;
+        j.vida = j.vidaMaxima;
+        Combate::reiniciarHeroi(jogo, 2.0f);
+        adicionarMensagem(jogo, "O grupo todo caiu e acordou na entrada do andar. " + restam, MSG_PERIGO);
+    });
+    Multi::atualizarVisaoDeTodos(jogo);
+    tocarMusica(MUSICA_MASMORRA);
+}
+
+// v1.36 (multiplayer): o herói ativo caiu. Fica no chão até um colega
+// levantar (Multi::depoisDoTempo); se ninguém mais estiver de pé, o grupo
+// inteiro desmaia.
+static void cairNoMultiplayer(Jogo& jogo, const std::string& causa) {
+    Multi::Participante& p = Multi::sessao().p[Multi::ativo()];
+    if (p.caido) return;
+    p.caido = true;
+    p.resgate = 0;
+    p.escada = 0;
+    jogo.jogador.vida = 0;
+    jogo.descansando = false;
+    Combate::heroiNoChao(jogo);
+    if (Multi::alguemDePe(jogo)) {
+        tocarSom(SOM_DESMAIO);
+        Multi::ParaTodos t;
+        adicionarMensagem(jogo, jogo.jogador.nome + " caiu! Segure E perto dele para levantar.", MSG_PERIGO);
+        return;
+    }
+    desmaioDoGrupo(jogo, causa);
+}
+
 // Gasta uma vida e volta para a entrada do andar. Sem vidas, é o fim do jogo.
 void desmaiar(Jogo& jogo, const std::string& causa) {
+    if (Multi::ligado()) {
+        cairNoMultiplayer(jogo, causa);
+        return;
+    }
     Jogador& j = jogo.jogador;
     j.vidas--;
     jogo.descansando = false;
@@ -393,37 +631,19 @@ void desmaiar(Jogo& jogo, const std::string& causa) {
         tocarMusica(SEM_MUSICA);
         return;
     }
-    // Se estava numa arena, o desafio acaba (e a porta abre).
-    desistirDaArena(jogo);
-    // Quem caçava (e o grupo do chefe) se recupera e volta a vagar, e o
-    // portão da sala do chefe abre de novo. Vale para qualquer desmaio: na
-    // luta, na lava ou numa armadilha (senão o herói voltava para a entrada
-    // e o portão ficava fechado para sempre, com o chefe lá dentro).
-    for (int i = 0; i < andarAtual(jogo).numMonstros; i++) {
-        Monstro& m = andarAtual(jogo).monstros[i];
-        if (!m.vivo || (m.estado != CACANDO && !doGrupoDoChefe(m))) continue;
-        m.vida = vidaMaximaDoMonstro(m);
-        m.estado = VAGANDO;
-        m.turnosDeTregua = 10;
-    }
-    jogo.portaoFechado = false;
+    // Se estava numa arena, o desafio acaba (e a porta abre). Quem caçava
+    // (e o grupo do chefe) se recupera e volta a vagar, e o portão da sala do
+    // chefe abre de novo. Vale para qualquer desmaio: na luta, na lava ou
+    // numa armadilha (senão o herói voltava para a entrada e o portão ficava
+    // fechado para sempre, com o chefe lá dentro).
+    monstrosSeRecuperam(jogo);
     // Volta para a entrada do andar (ou a célula livre mais perto dela, se
     // houver um monstro parado ali).
-    Andar& andar = andarAtual(jogo);
-    static int distancia[MAPA_ALTURA][MAPA_LARGURA];
-    calcularDistancias(andar.mapa, andar.escadas.chegadaSobeX, andar.escadas.chegadaSobeY, distancia);
-    int melhorX = andar.escadas.chegadaSobeX, melhorY = andar.escadas.chegadaSobeY, melhor = 1000000;
-    for (int y = 0; y < MAPA_ALTURA; y++) {
-        for (int x = 0; x < MAPA_LARGURA; x++) {
-            int d = distancia[y][x];
-            if (d == INALCANCAVEL || d >= melhor || monstroEm(andar, x, y) >= 0) continue;
-            melhor = d;
-            melhorX = x;
-            melhorY = y;
-        }
-    }
-    j.x = melhorX;
-    j.y = melhorY;
+    int x, y;
+    const Andar& andar = andarAtual(jogo);
+    casasPerto(andar, andar.escadas.chegadaSobeX, andar.escadas.chegadaSobeY, 1, &x, &y);
+    j.x = x;
+    j.y = y;
     j.vida = j.vidaMaxima;
 
     std::string restam = (j.vidas == 1) ? "Resta 1 vida." : "Restam " + std::to_string(j.vidas) + " vidas.";
@@ -457,17 +677,20 @@ static void premiosDoMonstro(Jogo& jogo, Monstro& m) {
     // v1.26: conquistas.
     ganharConquista(jogo, C_PRIMEIROS_PASSOS);
     if (m.tipo == tipoDoMimico()) ganharConquista(jogo, C_DESCONFIADO);
-    if (tipoDe(m).especial & MINI_CHEFE) {
-        static const int DA_SALA[4] = { C_REI_DEPOSTO, C_FIM_DO_NINHO, C_OSSOS_NO_CHAO, C_CORACAO_APAGADO };
-        int sala = salaDoMiniChefe(m.tipo);
-        if (sala >= 0 && sala < 4) ganharConquista(jogo, DA_SALA[sala]);
-    }
-    if (tipoDe(m).especial & CHEFE) {
-        ganharConquista(jogo, C_LIBERTADOR);
-        if (nivelDaDificuldade() >= DIFICIL) ganharConquista(jogo, C_CORAGEM);
-        if (nivelDaDificuldade() >= IMPOSSIVEL) ganharConquista(jogo, C_LENDA);
-        if (jogo.tempoMs < 45LL * 60 * 1000) ganharConquista(jogo, C_RELAMPAGO);
-    }
+    // (v1.36: as dos chefes valem para o grupo todo, no multiplayer.)
+    Multi::paraCada(jogo, [&](int) {
+        if (tipoDe(m).especial & MINI_CHEFE) {
+            static const int DA_SALA[4] = { C_REI_DEPOSTO, C_FIM_DO_NINHO, C_OSSOS_NO_CHAO, C_CORACAO_APAGADO };
+            int sala = salaDoMiniChefe(m.tipo);
+            if (sala >= 0 && sala < 4) ganharConquista(jogo, DA_SALA[sala]);
+        }
+        if (tipoDe(m).especial & CHEFE) {
+            ganharConquista(jogo, C_LIBERTADOR);
+            if (nivelDaDificuldade() >= DIFICIL) ganharConquista(jogo, C_CORAGEM);
+            if (nivelDaDificuldade() >= IMPOSSIVEL) ganharConquista(jogo, C_LENDA);
+            if (jogo.tempoMs < 45LL * 60 * 1000) ganharConquista(jogo, C_RELAMPAGO);
+        }
+    });
     if (tipoDe(m).especial & CHEFE) {
         jogo.venceu = true;   // fim de jogo: vitória!
         tocarMusica(SEM_MUSICA);
@@ -536,7 +759,7 @@ int intervaloDoJogador(const Jogador& j) {
 }
 
 bool estaFurtivo(const Jogo& jogo) {
-    return jogo.furtivoLigado || (!jogo.modoAutomatico && shiftSegurado());
+    return jogo.furtivoLigado || (!jogo.modoAutomatico && Multi::shiftDoAtivo());
 }
 
 static bool algumMonstroVisivel(const Jogo& jogo) {
@@ -590,7 +813,7 @@ static void conferirEncontroComOChefe(Jogo& jogo) {
     jogo.encontrosComOChefe++;
     pararDeDescansar(jogo, "");
     if (andar.salaDoChefe.existe && dentroDaSalaDoChefe(andar, jogo.jogador.x, jogo.jogador.y)) jogo.portaoFechado = true;
-    ajustarNivelDoChefe(andarAtual(jogo).monstros[chefe], jogo.jogador.nivel);   // fica do seu nível (+1)
+    ajustarNivelDoChefe(andarAtual(jogo).monstros[chefe], Multi::nivelDoGrupo(jogo));   // fica do seu nível (+1)
     if (!jogo.modoAutomatico) cenaDoChefe(jogo, chefe, falasDoChefe(jogo, primeira), primeira);
     // v1.33: a luta começa ali mesmo, no mapa (o chefe e os guardas caçam você).
     for (int i = 0; i < andar.numMonstros; i++) {
@@ -620,19 +843,44 @@ static void conferirSalaDoChefe(Jogo& jogo) {
         Monstro& g = andar.monstros[i];
         if (doGrupoDoChefe(g)) { g.estado = CACANDO; g.turnosDeTregua = 0; }
     }
-    ajustarNivelDoChefe(m, jogo.jogador.nivel);
+    ajustarNivelDoChefe(m, Multi::nivelDoGrupo(jogo));
     if (!jogo.modoAutomatico) cenaDoMiniChefe(jogo, chefe, primeira);
     registrarAvistado(jogo, m, true);
     mostrarDica(jogo, DICA_MINI_CHEFE);
     Combate::estado().musica = 0;   // v1.33: a luta é no mapa
 }
 
+// O descanso (tecla Z) de um herói: vida a cada segundo.
+static void descansar(Jogo& jogo, int ms) {
+    if (!jogo.descansando) return;
+    Jogador& j = jogo.jogador;
+    if (algumMonstroVisivel(jogo)) {
+        pararDeDescansar(jogo, "Você para de descansar: algo se aproxima!");
+        return;
+    }
+    jogo.msDeDescanso += ms;
+    while (jogo.msDeDescanso >= 1000) {
+        jogo.msDeDescanso -= 1000;
+        jogo.segundosDeDescanso++;
+        if (j.vida < j.vidaMaxima) {
+            int cura = std::min(curaDoDescanso(j), j.vidaMaxima - j.vida);
+            j.vida += cura;
+            efeitoNoMapa(jogo, EFEITO_CURA, j.x, j.y, cura);
+        }
+    }
+    if (j.vida >= j.vidaMaxima) pararDeDescansar(jogo, "Você se sente descansado.");
+}
+
 void avancarTempo(Jogo& jogo, int ms) {
     if (jogo.morto || jogo.venceu) return;
     if (ms > 250) ms = 250;   // depois de um menu ou de uma cena, o relógio não "pula"
     jogo.tempoMs += ms;
-    if (jogo.esperaDoJogadorMs > 0) jogo.esperaDoJogadorMs -= ms;
-    jogo.furtivo = estaFurtivo(jogo);   // o Shift pode ter sido solto
+    // v1.36: no multiplayer, as partes de cada herói rodam uma vez por herói
+    // (Multi::paraCada deixa cada um ativo na sua vez; no solo é só o 0).
+    Multi::paraCada(jogo, [&](int) {
+        if (jogo.esperaDoJogadorMs > 0) jogo.esperaDoJogadorMs -= ms;
+        jogo.furtivo = estaFurtivo(jogo);   // o Shift pode ter sido solto
+    });
     atualizarSalasEspeciais(jogo);   // arena: próxima onda ou prêmio
 
     // Os monstros andam (monstros.cpp) e lutam: golpes, projéteis e efeitos
@@ -642,40 +890,30 @@ void avancarTempo(Jogo& jogo, int ms) {
         Combate::atualizar(jogo, ms);
     }
     if (jogo.morto || jogo.venceu) return;
-    conferirEncontroComOChefe(jogo);   // o chefe pode ter entrado na sua visão
-    conferirSalaDoChefe(jogo);
+    Multi::paraCada(jogo, [&](int k) {
+        if (Multi::caido(k)) return;
+        conferirEncontroComOChefe(jogo);   // o chefe pode ter entrado na sua visão
+        conferirSalaDoChefe(jogo);
+    });
 
     // Primeira vez que algo aparece (caixa, altar, vida baixa...): uma dica.
-    verificarDicasDoMapa(jogo);
+    // (No multiplayer as dicas ficam desligadas: elas pausariam todo mundo.)
+    if (!Multi::ligado()) verificarDicasDoMapa(jogo);
 
-    // Descanso: vida a cada segundo.
-    if (jogo.descansando) {
-        Jogador& j = jogo.jogador;
-        if (algumMonstroVisivel(jogo)) {
-            pararDeDescansar(jogo, "Você para de descansar: algo se aproxima!");
-            return;
-        }
-        jogo.msDeDescanso += ms;
-        while (jogo.msDeDescanso >= 1000) {
-            jogo.msDeDescanso -= 1000;
-            jogo.segundosDeDescanso++;
-            if (j.vida < j.vidaMaxima) {
-                int cura = std::min(curaDoDescanso(j), j.vidaMaxima - j.vida);
-                j.vida += cura;
-                efeitoNoMapa(jogo, EFEITO_CURA, j.x, j.y, cura);
-            }
-        }
-        if (j.vida >= j.vidaMaxima) pararDeDescansar(jogo, "Você se sente descansado.");
-    }
+    Multi::paraCada(jogo, [&](int k) {
+        if (!Multi::caido(k)) descansar(jogo, ms);
+    });
+    if (Multi::ligado()) Multi::depoisDoTempo(jogo, ms);   // resgates, escada
 }
 
 // Depois de um passo do jogador: atualiza visão e cheiro, e ele precisa
 // esperar o próprio intervalo para dar o próximo passo.
 static void depoisDoPasso(Jogo& jogo) {
     jogo.passos++;
+    if (Multi::ligado()) Multi::sessao().p[Multi::ativo()].escada = 0;   // saiu da escada
     armadilhaPegaJogador(jogo);   // pisou numa armadilha? (Etapa 7)
     if (jogo.morto) return;
-    atualizarVisao(jogo);
+    Multi::atualizarVisaoDeTodos(jogo);   // v1.36: no multiplayer, a luz dele muda a visão dos colegas
     deixarCheiro(jogo);
     conferirEncontroComOChefe(jogo);
     conferirSalaDoChefe(jogo);
@@ -719,6 +957,38 @@ static bool teclaParaDirecao(int tecla, int& dx, int& dy) {
     return false;
 }
 
+// v1.36 (multiplayer): o grupo troca de andar junto. Quem entra na escada
+// fica esperando ali; quando todos estiverem esperando (e ninguém caído), o
+// grupo vai. Andar para qualquer lado desiste (depoisDoPasso). No solo, vai.
+static bool grupoNaEscada(Jogo& jogo, int direcao) {
+    if (!Multi::ligado()) return true;
+    Multi::Sessao& S = Multi::sessao();
+    bool novo = S.p[Multi::ativo()].escada != direcao;
+    S.p[Multi::ativo()].escada = direcao;
+    int prontos = 0, total = 0;
+    std::string faltam;
+    for (int k = 0; k < Multi::MAX_JOGADORES; k++) {
+        if (!S.p[k].ocupado) continue;
+        total++;
+        if (!S.p[k].caido && S.p[k].escada == direcao) prontos++;
+        else faltam += std::string(faltam.empty() ? "" : ", ") + Multi::jogadorDe(jogo, k).nome +
+                       (S.p[k].caido ? " (caído)" : "");
+    }
+    if (prontos == total) return true;
+    const char* verbo = direcao > 0 ? "descer" : "subir";
+    adicionarMensagem(jogo, "Esperando os colegas para " + std::string(verbo) + " (" + std::to_string(prontos) + "/" +
+                            std::to_string(total) + "): falta " + faltam + ".");
+    if (novo) {
+        std::string aviso = jogo.jogador.nome + " está na escada, esperando para " + verbo + ".";
+        for (int k = 0; k < Multi::MAX_JOGADORES; k++) {
+            if (k == Multi::ativo() || !S.p[k].ocupado) continue;
+            Multi::Como como(jogo, k);
+            adicionarMensagem(jogo, aviso, MSG_BOA);
+        }
+    }
+    return false;
+}
+
 // Tenta mover o jogador uma casa (a caminhada livre da tela chama ao cruzar
 // a casa). Monstros bloqueiam a passagem: a luta é com os golpes.
 // Devolve true se ele gastou o passo.
@@ -733,8 +1003,11 @@ static bool moverJogador(Jogo& jogo, int dx, int dy) {
         adicionarMensagem(jogo, "A porta da arena só abre quando o desafio terminar!");
         return false;
     }
-    // v1.33: o portão da sala do chefe fica fechado durante a luta.
-    if (dentroDoMapa(novoX, novoY) && jogo.portaoFechado && mapa.celulas[novoY][novoX] == PORTAO) {
+    // v1.33: o portão da sala do chefe fica fechado durante a luta. (v1.36:
+    // no multiplayer, quem ficou do lado de fora ainda pode entrar para ajudar;
+    // só não dá para sair.)
+    if (dentroDoMapa(novoX, novoY) && jogo.portaoFechado && mapa.celulas[novoY][novoX] == PORTAO &&
+        (!Multi::ligado() || dentroDaSalaDoChefe(andarAtual(jogo), j.x, j.y))) {
         adicionarMensagem(jogo, "O portão está fechado! Ele só abre quando a luta acabar.");
         return false;
     }
@@ -790,6 +1063,7 @@ static bool moverJogador(Jogo& jogo, int dx, int dy) {
                               nomeComArtigoDoMonstro(andarAtual(jogo).monstros[lacre]) + " cair.");
             return false;
         }
+        if (!grupoNaEscada(jogo, +1)) return false;
         irParaAndar(jogo, jogo.andar + 1);
         return true;
     }
@@ -798,6 +1072,7 @@ static bool moverJogador(Jogo& jogo, int dx, int dy) {
             adicionarMensagem(jogo, "As portas estão seladas. A única saída é derrotar o guardião do fundo da masmorra.");
             return false;
         }
+        if (!grupoNaEscada(jogo, -1)) return false;
         irParaAndar(jogo, jogo.andar - 1);
         return true;
     }

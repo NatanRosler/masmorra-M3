@@ -8,6 +8,7 @@
 // no fim da partida valem pontos.
 // -----------------------------------------------------------------------------
 #pragma once
+#include <functional>
 
 struct Jogo;
 struct Npc;
@@ -38,5 +39,16 @@ bool venderItem(Jogo& jogo, int tipoDeItem);
 // (uma arma do elemento do jogador, um escudo melhor, um cristal...).
 void prepararEstoque(const Jogo& jogo, Npc& comerciante);
 
+// Comprar e vender com o som e a mensagem (a tela da loja e, v1.36, o
+// comando que chega pela rede no multiplayer).
+bool comprarNaLoja(Jogo& jogo, Npc& comerciante, int tipo);
+bool venderNaLoja(Jogo& jogo, int tipo);
+
 // Abre a tela da loja (comprar, vender, sair).
 void abrirLoja(Jogo& jogo, Npc& comerciante);
+// v1.36: a mesma tela, mas quem compra e vende de verdade é o "balcão" (no
+// multiplayer, o convidado manda o pedido para o anfitrião).
+struct Balcao {
+    std::function<bool(int)> comprar, vender;
+};
+void abrirLoja(Jogo& jogo, const Npc& comerciante, const Balcao& balcao);

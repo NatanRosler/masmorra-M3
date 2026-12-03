@@ -4,6 +4,7 @@
 // opcoes.txt (opcoes.cpp).
 // -----------------------------------------------------------------------------
 #include "dicas.h"
+#include "multi.h"
 #include "tema.h"
 #include "opcoes.h"
 #include "jogo.h"
@@ -140,6 +141,7 @@ int dicasVistas() {
 const int TRAVA_DA_DICA_MS = 700;
 
 void mostrarDica(Jogo& jogo, Dica dica) {
+    if (Multi::ligado()) return;   // v1.36: no multiplayer as dicas pausariam todo mundo
     if (jogo.modoAutomatico || !dicaPendente(dica)) return;
     marcarDicaVista(dica);
     adicionarMensagem(jogo, std::string("Dica: ") + DICAS[dica].titulo);

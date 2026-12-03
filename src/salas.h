@@ -15,6 +15,7 @@
 // Os objetos ficam no mapa como obstáculos: andar na direção deles usa.
 // -----------------------------------------------------------------------------
 #pragma once
+#include <string>
 
 #include <cstdint>
 
@@ -55,6 +56,12 @@ bool portaDaArenaFechada(const Andar& andar, int x, int y);
 
 // O jogador desmaiou: o desafio da arena acaba (dá para tentar de novo).
 void desistirDaArena(Jogo& jogo);
+// v1.36 (multiplayer): a tecla E perto do altar ou do gongo aceita o pacto ou
+// o desafio (lá não abre a caixa de pergunta, que pararia o jogo de todos).
+bool aceitarEspecial(Jogo& jogo, int indice);
+// O título e a explicação do balão em cima do altar ou do gongo (false se não
+// há nada a aceitar ali).
+bool explicacaoDoEspecial(const Jogo& jogo, int indice, std::string& titulo, std::string& texto);
 
 // Um mímico foi derrotado: ele deixa cair um cristal e moedas.
 void recompensaDoMimico(Jogo& jogo, const Monstro& m);

@@ -161,6 +161,11 @@ void tornarCampeao(Monstro& m);
 
 // Vida máxima do monstro (depende da espécie e do nível).
 int vidaMaximaDoMonstro(const Monstro& m);
+// v1.36 (multiplayer): a vida de todos os monstros, em % (100 no solo; o
+// anfitrião põe 100 + 50 por herói a mais). Com "jogo", a vida dos monstros
+// que já existem acompanha.
+void definirVidaDoGrupo(Jogo* jogo, int porcento);
+int vidaDoGrupoPorcento();
 // v1.33: a vida dos monstros no combate de ação, em % da vida da ficha.
 const int VIDA_NO_COMBATE_DE_ACAO = 200;
 // Sobe o nível dos monstros do andar que ficaram muito abaixo do jogador

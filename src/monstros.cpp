@@ -9,6 +9,7 @@
 #include "npcs.h"
 #include "dificuldade.h"
 #include "som.h"
+#include "multi.h"
 #include "tela.h"
 
 #include <cmath>
@@ -298,7 +299,7 @@ void acompanharJogador(Jogo& jogo) {
     for (int i = 0; i < andar.numMonstros; i++) {
         Monstro& m = andar.monstros[i];
         if (!m.vivo || (tipoDe(m).especial & (CHEFE | MINI_CHEFE))) continue;   // os chefes têm a regra deles
-        int minimo = jogo.jogador.nivel - folga + (m.campeao ? 2 : 0) - (m.guarda ? FOLGA_DOS_GUARDAS : 0);
+        int minimo = Multi::nivelDoGrupo(jogo) - folga + (m.campeao ? 2 : 0) - (m.guarda ? FOLGA_DOS_GUARDAS : 0);
         if (minimo > NIVEL_MAXIMO) minimo = NIVEL_MAXIMO;
         if (m.nivel >= minimo) continue;
         int maximaAntes = vidaMaximaDoMonstro(m);
@@ -320,10 +321,31 @@ static int vidaPelaFicha(const Monstro& m) {
     return vida;
 }
 
+// v1.36 (multiplayer): com mais heróis, mais vida (ver definirVidaDoGrupo).
+static int vidaDoGrupo = 100;
+
 int vidaMaximaDoMonstro(const Monstro& m) {
     // v1.33: no combate de ação o herói bate bem mais vezes que nos turnos
     // (cada golpe tem a sua recarga), então os monstros têm mais vida.
-    return vidaPelaFicha(m) * VIDA_NO_COMBATE_DE_ACAO / 100;
+    return vidaPelaFicha(m) * VIDA_NO_COMBATE_DE_ACAO / 100 * vidaDoGrupo / 100;
+}
+
+int vidaDoGrupoPorcento() { return vidaDoGrupo; }
+
+void definirVidaDoGrupo(Jogo* jogo, int porcento) {
+    if (porcento < 100) porcento = 100;
+    int antes = vidaDoGrupo;
+    vidaDoGrupo = porcento;
+    if (!jogo || antes == porcento) return;
+    // A vida de quem já existe acompanha (na mesma proporção).
+    for (Andar& a : jogo->andares) {
+        if (!a.gerado) continue;
+        for (int i = 0; i < a.numMonstros; i++) {
+            Monstro& m = a.monstros[i];
+            if (!m.vivo) continue;
+            m.vida = (int)std::max(1LL, (long long)m.vida * porcento / antes);
+        }
+    }
 }
 
 int monstroEm(const Andar& andar, int x, int y) {
@@ -350,8 +372,8 @@ bool monstroAVista(const Jogo& jogo, const Monstro& m) {
     if (!m.vivo || !jogo.visivel[m.y][m.x]) return false;
     if (!(tipoDe(m).especial & SOMBRIO)) return true;
     // A sombra só aparece de perto ou na luz de uma tocha.
-    int dx = std::abs(m.x - jogo.jogador.x), dy = std::abs(m.y - jogo.jogador.y);
-    return (dx <= 2 && dy <= 2) || jogo.luzDeTocha[m.y][m.x];
+    // (v1.36: de perto de qualquer herói, no multiplayer)
+    return Multi::heroiPerto(jogo, m.x, m.y, 2) || jogo.luzDeTocha[m.y][m.x];
 }
 
 // "o rato" -> "O rato" (para começar frases).
@@ -545,7 +567,7 @@ void ajustarNivelDoChefe(Monstro& chefe, int nivelDoJogador) {
 static bool celulaLivre(const Jogo& jogo, const Monstro& m, int x, int y) {
     const Andar& andar = andarAtual(jogo);
     if (!ehPassavel(andar.mapa, x, y) || ehEscada(andar.mapa, x, y)) return false;
-    if (x == jogo.jogador.x && y == jogo.jogador.y) return false;
+    if (Multi::heroiNaCasa(jogo, x, y)) return false;   // v1.36: qualquer herói
     if (npcEm(andar, x, y) >= 0) return false;
     if (andar.zonaSegura[y][x]) return false;   // a lojinha do comerciante
     // v1.24: na sala do chefe só ficam o chefe e os ajudantes dele.
@@ -800,6 +822,7 @@ static int tocarCorneta(Jogo& jogo, Monstro& gnomo) {
     std::string resultado = chamados == 0 ? " Ninguém respondeu... desta vez."
                           : chamados == 1 ? " Você ouve passos vindo atrás de você!"
                           : " Você ouve " + std::to_string(chamados) + " monstros vindo atrás de você!";
+    Multi::ParaTodos paraTodos;   // v1.36: todos ouvem a corneta
     if (gnomo.cornetas == 1) {
         adicionarMensagem(jogo, quem + " sopra a corneta!" + resultado, MSG_PERIGO);
     } else {
@@ -1030,40 +1053,52 @@ int intervaloDoMonstro(const Monstro& m) {
     return ms * dificuldadeAtual().lentidaoDosMonstros / 100;
 }
 
+// Um monstro age (o herói que ele persegue está ativo).
+static void agirMonstro(Jogo& jogo, int i, int ms) {
+    Andar& andar = andarAtual(jogo);
+    Monstro& m = andar.monstros[i];
+    if (!m.vivo) return;
+    // Atordoado por uma caixa: fica parado até passar o tempo.
+    if (m.atordoadoMs > 0) {
+        m.atordoadoMs -= ms;
+        if (m.atordoadoMs < 0) m.atordoadoMs = 0;
+        return;
+    }
+    // v1.33: marcando um golpe, dormindo, congelado, preso...: não anda.
+    if (Combate::monstroOcupado(jogo, i)) {
+        m.tempoAcumulado = 0;
+        return;
+    }
+    m.tempoAcumulado += ms;
+    // Age quantas vezes o tempo acumulado permitir (normalmente uma).
+    // Na água o monstro anda na metade da velocidade (o morcego voa por cima).
+    int lentidao = (tipoDe(m).especial & ERRATICO) ? 1 : multiplicadorDoPasso(andar, m.x, m.y);
+    while (m.vivo && m.tempoAcumulado >= intervaloDoMonstro(m) * lentidao) {
+        m.tempoAcumulado -= intervaloDoMonstro(m) * lentidao;
+        if (m.turnosDeTregua > 0) m.turnosDeTregua--;
+        // O ogro (e o chefe) despedaça as caixas que estão encostadas nele.
+        if ((tipoDe(m).especial & QUEBRA_CAIXAS) && m.estado != DORMINDO) quebrarCaixasPerto(jogo, m);
+        int antesX = m.x, antesY = m.y;
+        agirUmaVez(jogo, m, i);
+        // Andou para cima de uma armadilha?
+        if (m.x != antesX || m.y != antesY) armadilhaPegaMonstro(jogo, m);
+        // A aranha deixa uma teia onde estava (às vezes).
+        if ((tipoDe(m).especial & TECE_TEIA) && (m.x != antesX || m.y != antesY) && chance(jogo.sorte, 30))
+            tecerTeia(andar, antesX, antesY);
+    }
+}
+
 void agirMonstros(Jogo& jogo, int ms) {
     Andar& andar = andarAtual(jogo);
-    for (int i = 0; i < andar.numMonstros; i++) {
-        Monstro& m = andar.monstros[i];
-        if (!m.vivo) continue;
-        // Atordoado por uma caixa: fica parado até passar o tempo.
-        if (m.atordoadoMs > 0) {
-            m.atordoadoMs -= ms;
-            if (m.atordoadoMs < 0) m.atordoadoMs = 0;
-            continue;
-        }
-        // v1.33: marcando um golpe, dormindo, congelado, preso...: não anda.
-        if (Combate::monstroOcupado(jogo, i)) {
-            m.tempoAcumulado = 0;
-            continue;
-        }
-        m.tempoAcumulado += ms;
-        // Age quantas vezes o tempo acumulado permitir (normalmente uma).
-        // Na água o monstro anda na metade da velocidade (o morcego voa por cima).
-        int lentidao = (tipoDe(m).especial & ERRATICO) ? 1 : multiplicadorDoPasso(andar, m.x, m.y);
-        while (m.vivo && m.tempoAcumulado >= intervaloDoMonstro(m) * lentidao) {
-            m.tempoAcumulado -= intervaloDoMonstro(m) * lentidao;
-            if (m.turnosDeTregua > 0) m.turnosDeTregua--;
-            // O ogro (e o chefe) despedaça as caixas que estão encostadas nele.
-            if ((tipoDe(m).especial & QUEBRA_CAIXAS) && m.estado != DORMINDO) quebrarCaixasPerto(jogo, m);
-            int antesX = m.x, antesY = m.y;
-            agirUmaVez(jogo, m, i);
-            // Andou para cima de uma armadilha?
-            if (m.x != antesX || m.y != antesY) armadilhaPegaMonstro(jogo, m);
-            // A aranha deixa uma teia onde estava (às vezes).
-            if ((tipoDe(m).especial & TECE_TEIA) && (m.x != antesX || m.y != antesY) && chance(jogo.sorte, 30))
-                tecerTeia(andar, antesX, antesY);
-        }
-    }
+    // v1.36: cada monstro segue o herói mais perto dele pelo caminho. Eles
+    // agem em grupos, um por herói (no solo, um grupo só: o de sempre).
+    int alvo[MAX_MONSTROS];
+    for (int i = 0; i < andar.numMonstros; i++)
+        alvo[i] = Multi::ligado() ? Multi::alvoDoMonstro(jogo, andar.monstros[i].x, andar.monstros[i].y) : 0;
+    Multi::paraCada(jogo, [&](int k) {
+        for (int i = 0; i < andar.numMonstros; i++)
+            if (alvo[i] == k) agirMonstro(jogo, i, ms);
+    });
 }
 
 // =============================================================================

@@ -6,6 +6,7 @@
 #include "audio.h"
 #include "efeitos.h"
 #include "salvar.h"
+#include "rede_multi.h"
 #include "raylib.h"
 #include <functional>
 #include <chrono>
@@ -28,7 +29,7 @@ std::function<void()> redesenho;   // a última tela desenhada (ver definirRedes
 // Redesenha a última tela. Usa uma CÓPIA da função: assim a tela pode
 // registrar a si mesma de novo (definirRedesenho) sem apagar quem está rodando.
 void redesenhar() {
-    if (!redesenho) { std::this_thread::sleep_for(std::chrono::milliseconds(7)); PollInputEvents(); return; }
+    if (!redesenho) { std::this_thread::sleep_for(std::chrono::milliseconds(7)); PollInputEvents(); RedeMulti::quadro(); return; }
     std::function<void()> copia = redesenho;
     copia();
 }
