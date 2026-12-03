@@ -1127,9 +1127,15 @@ static bool abrirMochila(Jogo& jogo) {
     // v1.25: a tela da mochila fica com a tela (gráfica: desenhada, com o
     // equipamento e os golpes; console: a lista de antes).
     static int cursor = 0;
-    int escolha = escolherNaMochila(jogo, tipos, cursor);
-    if (escolha < 0) return false;
-    return usarItem(jogo, tipos[escolha]);
+    const auto escolha = escolherNaMochila(jogo, tipos, cursor);
+    switch (escolha.tipo) {
+        case EscolhaMochila::USAR: return usarItem(jogo, escolha.a);
+        case EscolhaMochila::LARGAR: largarItemDaMochila(jogo, escolha.a); break;
+        case EscolhaMochila::TROCAR: trocarGolpesDaMochila(jogo, escolha.a, escolha.b, escolha.esperado); break;
+        case EscolhaMochila::ESQUECER: esquecerGolpeDaMochila(jogo, escolha.a, escolha.esperado); break;
+        default: break;
+    }
+    return false;
 }
 
 static void confirmarSaida(Jogo& jogo) {

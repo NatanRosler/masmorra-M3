@@ -9,6 +9,7 @@
 #include "npcs.h"
 #include "loja.h"
 #include <cstdlib>
+#include <utility>
 
 // =============================================================================
 // FICHAS DOS ITENS
@@ -373,6 +374,69 @@ static void largarNoChao(Jogo& jogo, int tipo, int x, int y) {
     }
 }
 
+// Largar voluntariamente ao lado (não sob os pés, para não recolher na hora).
+// Só desconta da mochila depois de encontrar espaço alcançável no chão.
+bool largarItemDaMochila(Jogo& jogo, int tipo) {
+    Jogador& j = jogo.jogador;
+    if (tipo < 0 || tipo >= NUM_TIPOS_DE_ITEM || j.mochila[tipo] <= 0) return false;
+    if (tipo == I_CHAVE || usaNaHora(tipo)) {
+        adicionarMensagem(jogo, "Este item não pode ser largado."); return false;
+    }
+    Andar& a = andarAtual(jogo);
+    int vaga = -1;
+    for (int i = 0; i < a.numItens; ++i) if (!a.itens[i].ativo) { vaga = i; break; }
+    if (vaga < 0 && a.numItens < MAX_ITENS_NO_CHAO) vaga = a.numItens;
+    if (vaga >= 0) for (int d = 0; d < 8; ++d) {
+        int dx = DIRECOES_DX[d], dy = DIRECOES_DY[d];
+        int x = j.x + dx, y = j.y + dy;
+        if (!podeMover(a.mapa, j.x, j.y, dx, dy) || a.mapa.celulas[y][x] != CHAO ||
+            itemEm(a, x, y) >= 0 || monstroEm(a, x, y) >= 0 || Multi::heroiNaCasa(jogo, x, y)) continue;
+        if (vaga == a.numItens) ++a.numItens;
+        a.itens[vaga] = {true, tipo, x, y, true};
+        --j.mochila[tipo];
+        tocarSom(SOM_LARGAR);
+        adicionarMensagem(jogo, "Você largou " + nomeComArtigo(tipo) + " no chão.");
+        return true;
+    }
+    adicionarMensagem(jogo, "Não há espaço livre para largar este item. Ele continua na mochila.");
+    return false;
+}
+
+bool trocarGolpesDaMochila(Jogo& jogo, int de, int para, int esperado) {
+    Jogador& j = jogo.jogador;
+    if (de < 0 || para < 0 || de >= j.numGolpes || para >= j.numGolpes || de == para || j.golpes[de] != esperado) return false;
+    auto& h = Combate::estado().heroi;
+    std::swap(j.golpes[de], j.golpes[para]);
+    // A recarga acompanha o golpe: reorganizar não reinicia o tempo.
+    std::swap(h.recarga[de], h.recarga[para]);
+    std::swap(h.recargaTotal[de], h.recargaTotal[para]);
+    if (h.selecionado == de) h.selecionado = para;
+    else if (h.selecionado == para) h.selecionado = de;
+    adicionarMensagem(jogo, "Golpes reorganizados.");
+    return true;
+}
+
+bool esquecerGolpeDaMochila(Jogo& jogo, int slot, int esperado) {
+    Jogador& j = jogo.jogador;
+    if (slot < 0 || slot >= j.numGolpes || j.golpes[slot] != esperado) return false;
+    bool outroAtaque = false;
+    for (int i = 0; i < j.numGolpes; ++i) if (i != slot && GOLPES[j.golpes[i]].poder > 0) outroAtaque = true;
+    if (!outroAtaque) { adicionarMensagem(jogo, "Mantenha pelo menos um golpe de ataque."); return false; }
+    auto& h = Combate::estado().heroi;
+    std::string nome = GOLPES[j.golpes[slot]].nome;
+    for (int i = slot; i + 1 < j.numGolpes; ++i) {
+        j.golpes[i] = j.golpes[i+1];
+        h.recarga[i] = h.recarga[i+1]; h.recargaTotal[i] = h.recargaTotal[i+1];
+    }
+    --j.numGolpes;
+    j.golpes[j.numGolpes] = 0;
+    h.recarga[j.numGolpes] = h.recargaTotal[j.numGolpes] = 0;
+    if (h.selecionado > slot) --h.selecionado;
+    if (h.selecionado >= j.numGolpes) h.selecionado = j.numGolpes - 1;
+    adicionarMensagem(jogo, "Você esqueceu " + nome + ".");
+    return true;
+}
+
 void guardarOuLargar(Jogo& jogo, int tipo) {
     Jogador& j = jogo.jogador;
     if (TIPOS_DE_ITEM[tipo].categoria == CRISTAL) { absorverCristal(jogo, tipo); return; }
@@ -663,6 +727,13 @@ void resolverGolpeNovo(Jogo& jogo, int golpe, int lugar) {
     std::string nome = GOLPES[golpe].nome;
     for (int s = 0; s < j.numGolpes; s++)
         if (j.golpes[s] == golpe) return;   // (já aprendeu por outro caminho)
+    if (lugar == j.numGolpes && j.numGolpes < MAX_GOLPES) {
+        j.golpes[j.numGolpes] = golpe;
+        Combate::estado().heroi.recarga[j.numGolpes] = Combate::estado().heroi.recargaTotal[j.numGolpes] = 0;
+        ++j.numGolpes;
+        adicionarMensagem(jogo, "Você aprendeu " + nome + "!", MSG_BOA);
+        return;
+    }
     if (lugar < 0 || lugar >= j.numGolpes) {
         if (pergaminho >= 0) {
             adicionarMensagem(jogo, "Você não aprendeu " + nome + " e guardou o pergaminho.");

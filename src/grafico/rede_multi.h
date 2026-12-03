@@ -28,7 +28,7 @@ struct Criacao;
 namespace RedeMulti {
 
 // Muda sempre que as mensagens mudam: versões diferentes não se conectam.
-const int PROTOCOLO = 136;
+const int PROTOCOLO = 137;  // novas ações de mochila; todos precisam atualizar
 
 enum Papel { SOLO, ANFITRIAO, CONVIDADO };
 Papel papel();
@@ -47,7 +47,8 @@ struct Estado {
 // As ações (uma vez cada).
 enum TipoAcao {
     A_NADA, A_GOLPE, A_ROLAR, A_POCAO, A_TECLA, A_USAR_ITEM, A_PONTO, A_GOLPE_NOVO,
-    A_COMPRAR, A_VENDER, A_RESPOSTA, A_ACEITAR, A_CENA_OK, NUM_ACOES
+    A_COMPRAR, A_VENDER, A_RESPOSTA, A_ACEITAR, A_CENA_OK,
+    A_LARGAR_ITEM, A_TROCAR_GOLPES, A_ESQUECER_GOLPE, NUM_ACOES
 };
 struct Acao {
     int tipo = A_NADA, a = 0, b = 0, c = 0;
