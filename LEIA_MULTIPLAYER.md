@@ -35,7 +35,7 @@ direto para a internet.
 | O quê | Como fica |
 |---|---|
 | Heróis | Cada um cria o seu (nome, elemento, cor, atributos). Até 4. |
-| Dificuldade | A de quem criou a sala. Com mais heróis, os monstros têm mais vida (+50% por herói a mais). |
+| Dificuldade | A de quem criou a sala. Com mais heróis, os monstros têm mais vida (+50% por herói a mais, reajustados quando alguém entra ou sai). |
 | Experiência e moedas | De **quem derrubou** o monstro (o fogo e o veneno contam para quem acertou por último). Cada um sobe de nível no seu ritmo. |
 | Itens do chão | De quem pegar. Com a mochila cheia, o item fica no chão (não abre a tela de troca). |
 | Vidas (corações) | São do **grupo**. |
@@ -139,3 +139,14 @@ Limites conhecidos: o convidado vê o próprio herói pela foto do anfitrião
 (com deslize suave), então numa rede lenta o movimento dele pode atrasar um
 pouco. Não há troca de anfitrião: se quem criou a sala sair, a partida para
 para todos (e fica salva).
+
+## Correção de movimento livre e rede (v1.36)
+
+- O anfitrião e os três convidados continuam usando `CaminhadaLivre` para a lógica do movimento. As coordenadas contínuas `Combate::Heroi::x/y` chegam nas fotos do mundo.
+- A tela do convidado não arredonda mais sua posição interpolada para a casa lógica. A câmera e os sprites dos colegas usam as posições contínuas; `src/grafico/posicao_suave.h` centraliza a interpolação, reiniciada na troca de andar ou de personagem.
+- As telas abertas pelo convidado zeram os comandos anteriores; se a rede parar de entregar comandos, o anfitrião para de repetir movimento, ataque e interação após 350 ms.
+- A vaga é liberada também quando a conexão fecha durante a última operação de rede do quadro. A dificuldade existente (+50% de vida por jogador adicional, sem alteração do dano) acompanha a quantidade de heróis conectados, preservando a proporção de vida dos monstros vivos.
+- Testes de regressão em Linux: `tests/rede_movimento_test.cpp` (quatro processos TCP locais, interpolação, diagonais, parede, parada e perda temporária de comunicação) e `tests/rede_test.cpp` (reconexão, ações, mensagens, cenas e escala de vida). Os testes originais `multi_test` e `combate_test` também foram executados.
+- O código C++ alterado da interface passou na verificação de sintaxe. A compilação gráfica completa neste ambiente não foi possível por falta dos cabeçalhos XRandR; a execução gráfica e a sensação de movimento em computadores Windows continuam pendentes de teste.
+
+Use a mesma atualização nos quatro computadores. O formato de rede e os arquivos de save não mudaram.

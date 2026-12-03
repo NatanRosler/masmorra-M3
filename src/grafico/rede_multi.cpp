@@ -522,7 +522,7 @@ double agora() { return relogioMs() / 1000.0; }
 struct Convidado {
     Canal canal;
     bool apresentado = false;      // já mandou o OLA certo
-    double ultimoContato = 0;
+    double ultimoContato = 0, ultimoEstado = 0;
     std::vector<uint8_t> fotoAnterior;
     Estado estado;
     std::deque<Acao> acoes;
@@ -532,7 +532,7 @@ struct Convidado {
     void zerar() {
         canal.limpar();
         apresentado = false;
-        ultimoContato = 0;
+        ultimoContato = ultimoEstado = 0;
         fotoAnterior.clear();
         estado = Estado();
         acoes.clear();
@@ -744,6 +744,7 @@ void receberOla(Jogo& jogo, int k, Leitura& l) {
         entrarNoMultiplayer(jogo, k, criacao);
     }
     cv.apresentado = true;
+    if (A->comecou) definirVidaDoGrupo(&jogo, 100 + 50 * (Multi::quantos() - 1));
     cv.fotoAnterior.clear();
     cv.estado = Estado();
     cv.acoes.clear();
@@ -778,6 +779,7 @@ void sair(Jogo& jogo, int k) {
     Multi::sessao().reservas.push_back(r);
     std::string nome = r.nome;
     p = Multi::Participante();   // a vaga fica livre
+    if (A->comecou) definirVidaDoGrupo(&jogo, 100 + 50 * (Multi::quantos() - 1));
     Multi::mensagemParaTodos(jogo, nome + " saiu do grupo. (Se entrar de novo com o mesmo nome, volta para o mesmo herói.)",
                              MSG_PERIGO);
     // Ele pode ter sido o último de pé (ou o que faltava na escada).
@@ -803,14 +805,15 @@ void passoDoMundo(Jogo& jogo) {
         }
         Multi::Como como(jogo, k);
         Multi::Participante& p = Multi::sessao().p[k];
-        const Estado& e = cv.estado;
+        // Sem comandos recentes, não continue andando/atacando sozinho.
+        const Estado e = t - cv.ultimoEstado <= 0.35 ? cv.estado : Estado{};
         p.shift = e.shift;
         p.interagir = e.interagir;
         if (Multi::caido(k)) continue;
         cv.caminhada.atualizar(jogo, e.dx, e.dy, dt, true);
+        Combate::posicaoExataDoHeroi(jogo, cv.caminhada.x, cv.caminhada.y);
         Combate::mirar(jogo, e.mirX, e.mirY);
         if (e.atirar) Combate::usarGolpe(jogo, e.mirX, e.mirY);
-        Combate::posicaoExataDoHeroi(jogo, cv.caminhada.x, cv.caminhada.y);
     }
     avancarTempo(jogo, ms);
 }
@@ -917,7 +920,8 @@ void quadroDoAnfitriao(Jogo& jogo, bool podeSimular) {
     // O que cada um mandou.
     for (int k = 0; k < Multi::MAX_JOGADORES; k++) {
         Convidado& cv = A->conv[k];
-        if (k == Multi::local() || !cv.canal.vivo()) continue;
+        if (k == Multi::local()) continue;
+        if (!cv.canal.vivo()) { if (cv.apresentado) sair(jogo, k); continue; }
         cv.canal.bomba();
         std::vector<uint8_t> b;
         while (cv.canal.vivo() && cv.canal.receber(b)) {
@@ -940,6 +944,7 @@ void quadroDoAnfitriao(Jogo& jogo, bool podeSimular) {
                 e.shift = botoes & 2;
                 e.interagir = botoes & 4;
                 cv.estado = e;
+                cv.ultimoEstado = t;
             } else if (tipo == M_ACAO && cv.apresentado) {
                 Acao a;
                 a.tipo = l.numero(A_NADA + 1, NUM_ACOES - 1);
@@ -967,6 +972,9 @@ void quadroDoAnfitriao(Jogo& jogo, bool podeSimular) {
     mandarFotos(jogo);
     for (int k = 0; k < Multi::MAX_JOGADORES; k++)
         if (A->conv[k].canal.vivo()) A->conv[k].canal.bomba();
+    // A última bomba (ou a fila de saída) também pode fechar a conexão.
+    for (int k = 0; k < Multi::MAX_JOGADORES; k++)
+        if (A->conv[k].apresentado && !A->conv[k].canal.vivo()) sair(jogo, k);
 }
 
 // =============================================================================
@@ -1181,9 +1189,8 @@ void comecarPartida(Jogo& jogo) {
     if (!A) return;
     A->comecou = true;
     A->ultimoPasso = agora();
-    // Com mais heróis, os monstros têm mais vida (+50% por herói a mais). Numa
-    // sala salva, fica a do save (o grupo é o mesmo).
-    if (vidaDoGrupoPorcento() == 100) definirVidaDoGrupo(&jogo, 100 + 50 * (Multi::quantos() - 1));
+    // Mesma proporção da v1.36, inclusive quando uma sala salva é retomada.
+    definirVidaDoGrupo(&jogo, 100 + 50 * (Multi::quantos() - 1));
 }
 
 bool partidaComecou() {

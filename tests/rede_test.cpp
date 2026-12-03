@@ -6,6 +6,7 @@
 #include "jogo.h"
 #include "combate.h"
 #include "multi.h"
+#include "monstros.h"
 #include "itens.h"
 #include "rede_multi.h"
 #include "terminal.h"
@@ -128,6 +129,7 @@ int main() {
     assert(Multi::jogadorDe(jogo, 1).elemento == AGUA);
     std::cout << "OK: o convidado entrou na sala\n";
     RedeMulti::comecarPartida(jogo);
+    assert(vidaDoGrupoPorcento()==150);
     int x0 = Multi::jogadorDe(jogo, 1).x;
     assert(rodar(4, [&] { return Multi::jogadorDe(jogo, 1).x >= x0 + 2; }));
     std::cout << "OK: o anfitrião move o herói do convidado\n";
@@ -178,9 +180,12 @@ int main() {
     assert(RedeMulti::abrirSala(jogo, "Ana", erro));
     RedeMulti::comecarPartida(jogo);
     assert(rodar(5, [] { return Multi::quantos() == 2; }));
+    assert(vidaDoGrupoPorcento()==150);
     Multi::jogadorDe(jogo, 1).mochila[I_ETER] = 7;
     assert(rodar(5, [] { return Multi::quantos() == 1; }));   // saiu
+    assert(vidaDoGrupoPorcento()==100);
     assert(rodar(5, [] { return Multi::quantos() == 2; }));   // voltou
+    assert(vidaDoGrupoPorcento()==150);
     rodar(3);
     RedeMulti::fechar();
     waitpid(filho, &status, 0);
