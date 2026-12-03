@@ -1,7 +1,6 @@
 // Testes da rede do multiplayer (v1.36, src/grafico/rede_multi.cpp): um
 // anfitrião e um convidado de verdade, em dois processos, pelo 127.0.0.1.
-//   g++ -std=c++17 -O0 -Isrc -Isrc/grafico tests/rede_test.cpp tests/sem_tela.cpp src/*.cpp \
-//       src/grafico/coop_rede.cpp src/grafico/rede_multi.cpp -o /tmp/rede_test
+//   g++ -std=c++17 -O0 -Isrc -Isrc/grafico tests/rede_test.cpp tests/sem_tela.cpp src/*.cpp src/grafico/coop_rede.cpp src/grafico/rede_multi.cpp -o /tmp/rede_test
 //   /tmp/rede_test
 #include "jogo.h"
 #include "combate.h"

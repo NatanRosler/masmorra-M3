@@ -1,4 +1,4 @@
-# Masmorra M3 | Multiplayer (v1.36)
+# Masmorra M3 | Multiplayer (v1.36 e v1.37)
 
 Desde a v1.36 o multiplayer é **o próprio jogo solo**, com até 4 jogadores na
 mesma masmorra: os 13 andares, a loja do Garro, os NPCs, as salas especiais,
@@ -6,17 +6,10 @@ os mini-chefes e o chefe final, o combate de ação, a mochila, a ficha, os
 golpes, as conquistas e o save. O cooperativo antigo (v1.28 a v1.35, com
 regras e tela próprias) foi retirado.
 
-## Mochila: largar itens e reorganizar golpes (protocolo 137)
-
-- Abra a mochila com **I**. Selecione um item e clique em **Largar 1 (X)** ou pressione X/Delete; confirme. Uma unidade cai numa casa de chão acessível ao lado do herói e pode ser recolhida por qualquer participante. Se não houver vaga no chão, o item continua na mochila. A chave do andar é protegida.
-- Clique no cartão de um golpe e no número de destino (ou pressione 1 a 4). Os dois golpes trocam de lugar, incluindo suas recargas. Somente posições ocupadas podem ser trocadas.
-- Clique em um golpe e em **Esquecer golpe (X)**, depois confirme. Os seguintes são deslocados e a última posição fica livre. É necessário manter pelo menos um golpe que cause dano. Golpes esquecidos não viram itens.
-- As ações fecham a mochila; abra I novamente para continuar. Arma/escudo equipados não são descartados diretamente (apenas itens na mochila).
-- As ações funcionam no solo e nos quatro participantes. O anfitrião valida a ação no herói que a solicitou; o mapa e o inventário são sincronizados. Todos devem compilar a mesma atualização: protocolo de rede 137, incompatível com o anterior.
-
 ## Como jogar
 
-1. Todos precisam da **mesma versão** do jogo (a sala recusa versões diferentes).
+1. Todos precisam da **mesma versão** do jogo (a sala recusa versões
+   diferentes: a v1.36 e a v1.37 não se conectam entre si).
 2. Um jogador escolhe **MULTIPLAYER → CRIAR SALA**, cria o herói e escolhe a
    **dificuldade** (só quem cria a sala escolhe). Se o firewall do Windows
    perguntar, permita o acesso. Com o **Radmin VPN**, marque também redes
@@ -80,18 +73,27 @@ Para que ninguém fique esperando o outro, quase nada pausa:
 | `G` | Escolher o golpe novo que está esperando |
 | `Esc` | Menu (o jogo continua): **FECHAR A SALA** (quem criou) ou **SAIR DA SALA** |
 
-Os outros controles são os do solo (veja o README).
+Os outros controles são os do solo (veja o README). Desde a v1.37, os
+atalhos do mapa (Q, I, C, G, E, J, M, F, Z, O, Espaço, 1 a 4...) valem pela
+**tecla física**: funcionam com Caps Lock ou Shift ligados e mesmo segurando
+uma tecla de andar (no solo também). Por isso o M abre as mensagens sem
+Shift, e o Shift + Q bebe a poção (sair é pelo Esc).
 
-**Correção de atalhos (v1.36):** Q (poção), I (mochila), C (ficha), G
-(golpes novos), E, J, M, F, Z, O, Espaço e 1–4 usam as teclas físicas,
-sem depender de letras maiúsculas/minúsculas ou das teclas de movimento.
-O mesmo código atende o host e todos os convidados; a criação de nomes
-continua usando entrada de texto. Q só consome poção se houver uma e for
-possível usá-la. Esc abre o menu. Recompile em todos os computadores.
+### A mochila (v1.37)
 
-Testes sem janela: `tests/controles_mapa_test.cpp` (mapeamento de atalhos)
-e `tests/rede_controles_test.cpp` (host e três convidados TCP locais,
-poção, item, atributo, golpe, rolamento, furtividade e descanso).
+- **Largar um item:** escolha o item e aperte **X** (ou Delete, ou o botão
+  **Largar 1 (X)**) e confirme. Uma unidade cai numa casa livre ao lado do
+  herói, e qualquer um pode pegar. Sem espaço no chão, ele continua na
+  mochila. A chave do andar não pode ser largada, e a arma e o escudo
+  equipados não aparecem como itens.
+- **Trocar golpes de lugar:** clique no cartão de um golpe e depois no número
+  do lugar novo (ou aperte 1 a 4). As recargas vão junto com os golpes.
+- **Esquecer um golpe:** clique no golpe, em **Esquecer (X)** e confirme. Os
+  de baixo sobem e o último lugar fica livre (um golpe novo esperando no G
+  pode então ser aprendido nele). É preciso ficar com pelo menos um golpe que
+  cause dano.
+- Cada ação fecha a mochila. No multiplayer, quem valida é o anfitrião, no
+  herói de quem pediu.
 
 
 ## Salvar e voltar
@@ -132,6 +134,17 @@ poção, item, atributo, golpe, rolamento, furtividade e descanso).
 - **O mundo não para nas telas.** Cada quadro desenhado (inclusive com a
   mochila ou a loja aberta) chama `RedeMulti::quadro()`, que recebe, simula e
   envia.
+- **Movimento do convidado** (correção da v1.37): a tela do convidado desenha
+  o próprio herói e os colegas nas posições contínuas que chegam nas fotos,
+  com uma interpolação suave (`src/grafico/posicao_suave.h`), sem voltar ao
+  centro da casa. Se a rede parar de entregar os comandos de um convidado, o
+  anfitrião para de repetir o movimento, o ataque e o E dele depois de
+  0,35 s; abrir uma tela no convidado também zera os comandos.
+- **Saída de quem cai da rede:** a vaga é liberada mesmo quando a conexão
+  fecha no último envio do quadro, e a vida extra dos monstros (+50% por
+  herói a mais) é recalculada quando alguém entra ou sai, mantendo a
+  proporção de vida de cada monstro.
+- **Protocolo:** a v1.37 é o protocolo 137 (as ações novas da mochila).
 
 ### Arquivos
 
@@ -141,16 +154,25 @@ poção, item, atributo, golpe, rolamento, furtividade e descanso).
 | `src/grafico/rede_multi.h/.cpp` | A sala: conexão, fotos do mundo, ações dos convidados, cenas para todos, volta pelo nome |
 | `src/grafico/multiplayer.cpp` | Menu MULTIPLAYER, lista de salas, sala de espera |
 | `src/grafico/caminhada.h` | O andar livre (com deslize nas paredes), usado pelo solo e por cada herói do anfitrião |
+| `src/grafico/posicao_suave.h` | A interpolação das posições que chegam pela rede (v1.37) |
+| `src/grafico/controles_mapa.h` | Os atalhos do mapa pela tecla física (v1.37; lidos em `lerComandoDoMapa`, `terminal_raylib.cpp`) |
 | `src/grafico/coop_rede.h/.cpp` | Sockets TCP e UDP |
 | `src/grafico/tela_grafica.cpp` | Colegas no mapa, balões, painel do grupo, avisos (caído, E, G) |
 | `src/salvar.cpp` | `multiplayer.dat` |
 | `tests/multi_test.cpp` | Regras do grupo sem rede (troca de herói, alvo dos monstros, XP de quem derrubou, levantar, escada, golpe novo, save) |
-| `tests/rede_test.cpp` | Rede de verdade em dois processos (entrar, andar, ação, mensagem, balão, cena, volta pelo nome, sala fechada) |
+| `tests/rede_test.cpp` | Rede de verdade em dois processos (entrar, andar, ação, mensagem, balão, cena, volta pelo nome, sala fechada, vida dos monstros) |
+| `tests/rede_movimento_test.cpp` | Anfitrião e três convidados andando: posições contínuas, diagonal, parede e a rede que trava (v1.37) |
+| `tests/rede_mochila_test.cpp` | Largar, recolher, trocar e esquecer golpes, no solo e com quatro jogadores (v1.37) |
+| `tests/rede_controles_test.cpp` | Poção, mochila, atributos, golpe, rolamento, furtivo e descanso dos convidados (v1.37) |
+| `tests/controles_mapa_test.cpp` | A tabela de atalhos pela tecla física (v1.37) |
 
 Testes (Linux, na pasta do projeto):
 
 ```sh
 g++ -std=c++17 -O0 -Isrc tests/multi_test.cpp tests/sem_tela.cpp src/*.cpp -o /tmp/multi_test && /tmp/multi_test
+g++ -std=c++17 -Isrc -Isrc/grafico -Iexterno/raylib-5.5/src tests/controles_mapa_test.cpp -o /tmp/controles_mapa_test && /tmp/controles_mapa_test
+# Os de rede (troque rede_test por rede_movimento_test, rede_mochila_test ou rede_controles_test).
+# Rode numa pasta de testes, não na pasta do seu save:
 g++ -std=c++17 -O0 -Isrc -Isrc/grafico tests/rede_test.cpp tests/sem_tela.cpp src/*.cpp \
     src/grafico/coop_rede.cpp src/grafico/rede_multi.cpp -o /tmp/rede_test && /tmp/rede_test
 ```
@@ -159,14 +181,3 @@ Limites conhecidos: o convidado vê o próprio herói pela foto do anfitrião
 (com deslize suave), então numa rede lenta o movimento dele pode atrasar um
 pouco. Não há troca de anfitrião: se quem criou a sala sair, a partida para
 para todos (e fica salva).
-
-## Correção de movimento livre e rede (v1.36)
-
-- O anfitrião e os três convidados continuam usando `CaminhadaLivre` para a lógica do movimento. As coordenadas contínuas `Combate::Heroi::x/y` chegam nas fotos do mundo.
-- A tela do convidado não arredonda mais sua posição interpolada para a casa lógica. A câmera e os sprites dos colegas usam as posições contínuas; `src/grafico/posicao_suave.h` centraliza a interpolação, reiniciada na troca de andar ou de personagem.
-- As telas abertas pelo convidado zeram os comandos anteriores; se a rede parar de entregar comandos, o anfitrião para de repetir movimento, ataque e interação após 350 ms.
-- A vaga é liberada também quando a conexão fecha durante a última operação de rede do quadro. A dificuldade existente (+50% de vida por jogador adicional, sem alteração do dano) acompanha a quantidade de heróis conectados, preservando a proporção de vida dos monstros vivos.
-- Testes de regressão em Linux: `tests/rede_movimento_test.cpp` (quatro processos TCP locais, interpolação, diagonais, parede, parada e perda temporária de comunicação) e `tests/rede_test.cpp` (reconexão, ações, mensagens, cenas e escala de vida). Os testes originais `multi_test` e `combate_test` também foram executados.
-- O código C++ alterado da interface passou na verificação de sintaxe. A compilação gráfica completa neste ambiente não foi possível por falta dos cabeçalhos XRandR; a execução gráfica e a sensação de movimento em computadores Windows continuam pendentes de teste.
-
-Use a mesma atualização nos quatro computadores. O formato de rede e os arquivos de save não mudaram.

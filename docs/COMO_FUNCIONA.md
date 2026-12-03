@@ -1769,3 +1769,36 @@ grupo, a escada, o golpe novo na fila e o save da sala.
 `tests/rede_test.cpp` (dois processos pelo 127.0.0.1): entrar, andar, ação,
 mensagem, balão, cena, sala fechada e voltar pelo nome. O bot de equilíbrio
 do solo dá o mesmo resultado de antes (Médio: 17 de 20 vitórias).
+
+## Mochila, atalhos e movimento do convidado (v1.37)
+
+Correções e novidades feitas pelo Marcel depois dos primeiros testes do
+multiplayer (o protocolo da rede passou a 137):
+
+- **Mochila.** `escolherNaMochila` devolve uma `EscolhaMochila` (usar,
+  largar, trocar ou esquecer) em vez do índice do item. As regras ficam em
+  `itens.cpp`: `largarItemDaMochila` (uma unidade numa casa livre ao lado; a
+  chave não sai), `trocarGolpesDaMochila` (as recargas trocam junto) e
+  `esquecerGolpeDaMochila` (sobra pelo menos um golpe de dano). Trocar e
+  esquecer conferem se o golpe daquele lugar ainda é o mesmo (`esperado`),
+  porque no multiplayer a mochila do convidado pode estar uma foto atrasada.
+  Com um lugar livre, o golpe novo do G pode ser aprendido nele
+  (`resolverGolpeNovo` com `lugar == numGolpes`).
+- **Atalhos pela tecla física.** O mapa lê os atalhos com `lerComandoDoMapa`
+  (`terminal_raylib.cpp`), pela tabela de `controles_mapa.h`, e não pela fila
+  de letras: com Caps Lock, com Shift (o modo furtivo) ou segurando uma tecla
+  de andar, o Q, o I, o C etc. continuam funcionando. Os menus e o nome do
+  herói continuam lendo letras.
+- **Movimento do convidado.** A tela do convidado desenhava o próprio herói
+  no centro da casa sempre que a posição suavizada ficava atrás da casa da
+  lógica, e ele dava "pulinhos". Agora ela usa sempre a posição contínua da
+  foto, com `PosicaoInterpolada` (`posicao_suave.h`), para ele e para os
+  colegas. O anfitrião deixa de repetir o comando de um convidado que ficou
+  0,35 s sem mandar nada.
+- **Saídas.** A vaga é liberada mesmo quando a conexão fecha no último envio
+  do quadro, e `definirVidaDoGrupo` é chamado quando alguém entra ou sai (a
+  vida extra dos monstros acompanha o tamanho do grupo).
+
+Testes: `tests/rede_movimento_test.cpp`, `tests/rede_mochila_test.cpp`,
+`tests/rede_controles_test.cpp` (anfitrião e três convidados em processos
+separados) e `tests/controles_mapa_test.cpp`.

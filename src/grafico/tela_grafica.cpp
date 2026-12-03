@@ -1,7 +1,7 @@
-#include "posicao_suave.h"
 // CAMADA VISUAL 2D. Usa o Jogo original como fonte dos dados. Nenhuma regra
 // de movimento, luta, visão, inventário ou IA foi refeita aqui.
 #include "tela.h"
+#include "posicao_suave.h"
 #include "terminal.h"
 #include "visual.h"
 #include "jogo.h"
@@ -3542,8 +3542,9 @@ void cartaoDoGolpe(Rectangle r,const Jogador& j,int slot) {
 }
 
 Rectangle quadroGolpe(int s) { return {LX,374.0f+s*90,LW,80}; }
-Rectangle botaoDestino(int s) { return {LX+200+s*65,735,58,28}; }
-const Rectangle BOTAO_ESQUECER={LX,769,LW,29};
+// Uma linha só embaixo dos golpes: "Mover para" 1 2 3 4 e "Esquecer" (longe do rodapé).
+Rectangle botaoDestino(int s) { return {LX+150+s*46,738,40,30}; }
+const Rectangle BOTAO_ESQUECER={LX+340,738,LW-340,30};
 const Rectangle BOTAO_LARGAR={RX+RW-185,754,165,27};
 const Rectangle SIM={560,465,145,42}, NAO={735,465,145,42};
 void botaoAcao(Rectangle r,const std::string& nome,bool ativo=true,bool perigo=false) {
@@ -3576,9 +3577,9 @@ void desenhar(const Jogo& jogo,const std::vector<int>& tipos,int cursor,int slot
         cartaoDoGolpe(r,j,s);
         if(s==slot && s<j.numGolpes) DrawRectangleRoundedLinesEx(r,0.18f,8,3,OURO);
     }
-    texto(slot>=0?"Mover para:":"Clique em um golpe",LX,740,15,slot>=0?OURO:APAGADO);
+    texto(slot>=0?"Mover para:":"Clique em um golpe",LX,744,15,slot>=0?OURO:APAGADO);
     for(int s=0;s<MAX_GOLPES;s++) botaoAcao(botaoDestino(s),std::to_string(s+1),slot>=0 && s<j.numGolpes && s!=slot);
-    botaoAcao(BOTAO_ESQUECER,"Esquecer golpe (X)",slot>=0,true);
+    botaoAcao(BOTAO_ESQUECER,"Esquecer (X)",slot>=0,true);
 
     // ---- Itens ----
     texto("ITENS",RX,132,14,APAGADO);

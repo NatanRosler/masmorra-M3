@@ -36,7 +36,7 @@ extraia. Não é preciso instalar nada.
 | Trocar o golpe | `1`–`4`, roda do mouse ou clique na barra de golpes |
 | Rolar (desvia dos golpes) | `Espaço` |
 | Beber poção | `Q` |
-| Mochila (equipamento, golpes e itens; usar / equipar) | `I` |
+| Mochila (equipamento, golpes e itens; usar / equipar; largar itens, trocar ou esquecer golpes, v1.37) | `I` |
 | Ficha (atributos e o que eles dão; distribuir pontos) | `C` |
 | Diário (missões e anotações) | `J` |
 | Bestiário (monstros já encontrados) | `E` |
@@ -110,6 +110,8 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `src/grafico/rede_multi.h/.cpp` | A sala do multiplayer: conexão, fotos do mundo, ações dos convidados, cenas para todos (v1.36) |
 | `src/grafico/coop_rede.h/.cpp` | Sockets TCP e UDP (Winsock no Windows) |
 | `src/grafico/caminhada.h` | O andar livre pelo mapa, com deslize nas paredes |
+| `src/grafico/posicao_suave.h` | A interpolação das posições que chegam pela rede no multiplayer (v1.37) |
+| `src/grafico/controles_mapa.h` | Os atalhos do mapa pela tecla física, com Caps Lock ou andando (v1.37) |
 | `src/grafico/visual.cpp/.h` | Cores, fontes, painéis, barras e o ícone da janela |
 | `src/grafico/icone.rc`, `masmorra.ico` | Ícone do `masmorra.exe` (o baú mímico) |
 | `src/grafico/monstros_sprites.h` | Desenhos do gnomo vigia e da sombra (v1.17) |
@@ -123,6 +125,8 @@ tests/                                testes automáticos (sem_tela.cpp: tela de
 | `tests/combate_test.cpp` | Testes do combate de ação no solo (v1.33) e das lutas dos chefes (v1.34) |
 | `tests/multi_test.cpp` | Testes das regras do multiplayer sem rede (v1.36) |
 | `tests/rede_test.cpp` | Teste da rede do multiplayer em dois processos (v1.36, Linux/Mac) |
+| `tests/rede_movimento_test.cpp`, `tests/rede_mochila_test.cpp`, `tests/rede_controles_test.cpp` | Testes da rede com quatro jogadores: movimento, mochila e atalhos dos convidados (v1.37, Linux/Mac) |
+| `tests/controles_mapa_test.cpp` | A tabela de atalhos do mapa (v1.37) |
 | `tests/equilibrio.cpp` | Teste de equilíbrio (v1.35): um bot joga as 13 fases em cada dificuldade e conta onde perde as vidas |
 | `tests/sem_tela.cpp` | Para os testes automáticos: as funções de tela, teclado e som sem fazer nada (sem abrir janela) |
 
