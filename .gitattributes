@@ -1,2 +1,3 @@
 externo/** linguist-vendored
 *.bat text eol=crlf
+.claude export-ignore
